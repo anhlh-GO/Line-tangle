@@ -232,7 +232,7 @@ const UI = (() => {
   function resize() {
     const app = document.getElementById('app');
     const W = innerWidth, H = innerHeight;
-    const aw = Math.min(W, H * 0.62), ah = H;
+    const aw = Math.min(W, H * 0.5625), ah = H; // mobile portrait frame, at most 9:16
     app.style.width = aw + 'px'; app.style.height = ah + 'px';
     const s = aw / REF_W; refH = ah / s;
     root.style.transform = `scale(${s})`; root.style.width = REF_W + 'px'; root.style.height = refH + 'px';

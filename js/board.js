@@ -23,7 +23,7 @@ const Board = (() => {
   let tapes = [], level = null, cam = { x: 0, y: 0, s: 50, fit: 50, minS: 10, maxS: 200 };
   let view = { top: 0, bottom: 0 };
   let fx = [], time = 0, opening = 0, hearts = 3, maxHearts = 3, busyEnd = false;
-  let hint = null, tutorial = null, frozen = false;
+  let hint = null, tutorial = null, frozen = false, cutMode = false;
   const ev = {}; // callbacks: onTap, onHit, onRemoved, onWin, onHeartsOut, onProgress
   const ballCache = {};
   let shadowImg = null, splashImgs = [];
@@ -75,7 +75,7 @@ const Board = (() => {
 
   // ---------- level ----------
   function load(L, opts = {}) {
-    level = L; tapes = []; fx = []; hint = null; frozen = false; busyEnd = false;
+    level = L; tapes = []; fx = []; hint = null; frozen = false; busyEnd = false; cutMode = false;
     hearts = maxHearts = opts.hearts || 3;
     Object.assign(stats, { taps: 0, hits: 0, hintsUsed: 0, t0: performance.now() });
     for (const d of L.tapes) {
@@ -105,7 +105,7 @@ const Board = (() => {
   }
   function fitCamera(reset) {
     const [x0, y0, x1, y1] = bounds();
-    const aw = W * 0.94, ah = Math.max(50, H - view.top - view.bottom) * 0.96;
+    const aw = W * 0.8, ah = Math.max(50, H - view.top - view.bottom) * 0.96;
     const s = Math.min(aw / (x1 - x0), ah / (y1 - y0));
     cam.fit = s; cam.minS = s * 0.9; cam.maxS = Math.max(s * 4, 140);
     if (reset || cam.s < cam.minS) { cam.s = s; cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; cam.cx = cam.x; cam.cy = cam.y; }
@@ -270,6 +270,31 @@ const Board = (() => {
   }
   function refill(n) { hearts = n || maxHearts; frozen = false; }
 
+  // ---------- Cut booster: remove one tape outright ----------
+  function pickTape(px, py) { // nearest idle tape (line or ball) under the finger
+    const x = wx(px), y = wy(py);
+    let best = null, bd = Math.max(0.3, 30 / cam.s);
+    for (const t of tapes) {
+      if (t.state !== 'idle') continue;
+      const P = t.P;
+      for (let i = 0; i < P.length; i += 2) { const d = Math.hypot(P[i] - x, P[i + 1] - y); if (d < bd) { bd = d; best = t; } }
+    }
+    return best;
+  }
+  function cut(t) {
+    if (!t || t.state !== 'idle' || frozen || hearts <= 0) return false;
+    t.state = 'done'; t.doneT = 0; t.dir = 1;
+    for (const [p, r] of [[startPos(t), t.rS], [endPos(t), t.rE]])
+      fx.push({ k: 'splash', x: p[0], y: p[1], c: t.pal.ball, img: splashImgs[(Math.random() * 5) | 0], rot: Math.random() * 6.28, t: 0, dur: 0.85, r });
+    if (hint && hint.t === t) hint = null;
+    if (tutorial && tutorial.tape === t.id) tutorial.done = true;
+    Sfx.play('Sound_Splash0' + (1 + ((Math.random() * 4) | 0))); Sfx.vibrate(20);
+    const removed = tapes.filter(u => u.state === 'gone' || u.state === 'done').length;
+    emit('onProgress', removed, tapes.length);
+    emit('onCut', t);
+    return true;
+  }
+
   // ---------- render ----------
   function ballSprite(color, rpx) {
     const key = color + '|' + Math.round(rpx * dpr);
@@ -338,8 +363,12 @@ const Board = (() => {
       strokeRange(t, rg[0], rg[1], w, flash ? css(mix(t.pal.line, [255, 30, 30], 0.7)) : css(t.pal.line));
       if (w > 4) strokeRange(t, rg[0], rg[1], w * 0.28, css(mix(t.pal.line, [255, 255, 255], 0.45), 0.55));
     }
+    if (cutMode) {
+      const a = 0.25 + 0.2 * Math.sin(time * 8);
+      for (const t of tapes) if (t.state === 'idle') strokeRange(t, 0, t.L, Math.max(2.2, t.w * cam.s) + 10, `rgba(255,80,60,${a})`);
+    }
     // hint / tutorial path highlight
-    const ht = hint || tutorialTarget();
+    const ht = cutMode ? null : (hint || tutorialTarget());
     if (ht && ht.t.state === 'idle') {
       const a = 0.35 + 0.25 * Math.sin(time * 6);
       strokeRange(ht.t, 0, ht.t.L, Math.max(2.2, ht.t.w * cam.s) + 8, `rgba(255,255,255,${a})`);
@@ -445,7 +474,10 @@ const Board = (() => {
       const p = rel(e); pts.delete(e.pointerId);
       if (pts.size < 2) pinch = null;
       if (pts.size === 0) {
-        if (!moved && downAt) { const h = pick(p[0], p[1]); if (h) tap(h.t, h.dir); }
+        if (!moved && downAt) {
+          if (cutMode) { const t = pickTape(p[0], p[1]); if (t && cut(t)) cutMode = false; }
+          else { const h = pick(p[0], p[1]); if (h) tap(h.t, h.dir); }
+        }
         downAt = null;
         if (cam.s < cam.fit) { cam.s = cam.fit; clampCam(); }
       }
@@ -471,6 +503,7 @@ const Board = (() => {
     init, load, resize, setViewInsets, showHint, refill, findHint, progress, summary, ev,
     get hearts() { return hearts; }, get tapes() { return tapes; }, get level() { return level; },
     set frozen(v) { frozen = v; }, get frozen() { return frozen; },
+    set cutMode(v) { cutMode = !!v; }, get cutMode() { return cutMode; },
     clear() { level = null; tapes = []; g && g.clearRect(0, 0, cv.width, cv.height); UIHand(null); },
     // test helpers
     _tap: (id, dir) => { const t = tapes.find(u => u.id === id); if (t && t.state === 'idle') tap(t, dir); },
