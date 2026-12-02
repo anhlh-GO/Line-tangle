@@ -6,7 +6,11 @@
 <meta name="theme-color" content="#f8efe6">
 <title>Line Tangle: Untangle Puzzle</title>
 <link rel="icon" href="assets/icon.png">
-<link rel="stylesheet" href="css/style.css">
+<script>
+  // always fetch the latest css/js (python http.server sends no cache headers, so browsers keep stale copies)
+  window.BUILD = Date.now();
+  document.write('<link rel="stylesheet" href="css/style.css?v=' + BUILD + '">');
+</script>
 </head>
 <body>
 <div id="app">
@@ -14,9 +18,8 @@
   <div id="ui"></div>
   <div id="loading"><div class="bar"><i></i></div></div>
 </div>
-<script src="js/ui.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/board.js"></script>
-<script src="js/main.js"></script>
+<script>
+  for (const f of ['ui', 'ui-map', 'uikit', 'audio', 'board', 'main', 'matpanel']) document.write('<script src="js/' + f + '.js?v=' + BUILD + '"><\/script>');
+</script>
 </body>
 </html>

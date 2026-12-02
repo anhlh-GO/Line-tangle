@@ -21,7 +21,8 @@ const Board = (() => {
   const BALL_R = 0.2, SWEEP = 0.2, SKIN = 0.1; // grazing contacts (<0.1 overlap) do not block: all 587 levels solvable (tools/solve.mjs)
   let cv, g, W = 0, H = 0, dpr = 1;
   let tapes = [], level = null, cam = { x: 0, y: 0, s: 50, fit: 50, minS: 10, maxS: 200 };
-  let view = { top: 0, bottom: 0 };
+  let view = { x: 0, y: 0, w: 0, h: 0, pad: 0 }; // board viewport in screen px (set by the UI)
+  let cutTarget = null; // line under the finger while choosing what to cut
   let fx = [], time = 0, opening = 0, hearts = 3, maxHearts = 3, busyEnd = false;
   let hint = null, tutorial = null, frozen = false, cutMode = false;
   const ev = {}; // callbacks: onTap, onHit, onRemoved, onWin, onHeartsOut, onProgress
@@ -42,9 +43,11 @@ const Board = (() => {
     dpr = Math.min(2.5, devicePixelRatio || 1);
     W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr;
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    if (!view.w) Object.assign(view, { x: 0, y: 0, w: W, h: H });
     if (level) fitCamera(false);
   }
-  function setViewInsets(topPx, bottomPx) { view.top = topPx; view.bottom = bottomPx; if (level) fitCamera(false); }
+  function setViewport(x, y, w, h, pad) { Object.assign(view, { x, y, w, h, pad: pad || 0 }); if (level) fitCamera(false); }
+  function setViewInsets(topPx, bottomPx) { setViewport(0, topPx, W, H - topPx - bottomPx, 0); }
 
   // ---------- geometry ----------
   function sample(segs) {
@@ -101,11 +104,11 @@ const Board = (() => {
       const x = t.P[i], y = t.P[i + 1];
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    const m = 0.35; return [x0 - m, y0 - m, x1 + m, y1 + m];
+    return [x0, y0, x1, y1]; // endpoint radii are covered by view.pad
   }
   function fitCamera(reset) {
     const [x0, y0, x1, y1] = bounds();
-    const aw = W * 0.8, ah = Math.max(50, H - view.top - view.bottom) * 0.96;
+    const aw = Math.max(50, view.w - 2 * view.pad), ah = Math.max(50, view.h - 2 * view.pad);
     const s = Math.min(aw / (x1 - x0), ah / (y1 - y0));
     cam.fit = s; cam.minS = s * 0.9; cam.maxS = Math.max(s * 4, 140);
     if (reset || cam.s < cam.minS) { cam.s = s; cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; cam.cx = cam.x; cam.cy = cam.y; }
@@ -114,13 +117,14 @@ const Board = (() => {
   function clampCam() {
     const [x0, y0, x1, y1] = bounds();
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const hw = Math.max(0, (x1 - x0) / 2 - W / 2 / cam.s * 0.6), hh = Math.max(0, (y1 - y0) / 2 - (H - view.top - view.bottom) / 2 / cam.s * 0.6);
+    const hw = Math.max(0, (x1 - x0) / 2 - view.w / 2 / cam.s * 0.6), hh = Math.max(0, (y1 - y0) / 2 - view.h / 2 / cam.s * 0.6);
     cam.x = Math.max(cx - hw, Math.min(cx + hw, cam.x)); cam.y = Math.max(cy - hh, Math.min(cy + hh, cam.y));
   }
-  const sx = x => (x - cam.x) * cam.s + W / 2;
-  const sy = y => -(y - cam.y) * cam.s + view.top + (H - view.top - view.bottom) / 2;
-  const wx = px => (px - W / 2) / cam.s + cam.x;
-  const wy = py => -(py - view.top - (H - view.top - view.bottom) / 2) / cam.s + cam.y;
+  const vcx = () => view.x + view.w / 2, vcy = () => view.y + view.h / 2;
+  const sx = x => (x - cam.x) * cam.s + vcx();
+  const sy = y => -(y - cam.y) * cam.s + vcy();
+  const wx = px => (px - vcx()) / cam.s + cam.x;
+  const wy = py => -(py - vcy()) / cam.s + cam.y;
 
   // ---------- rules ----------
   function originR(t) { return t.dir > 0 ? t.rS : t.rE; }
@@ -295,42 +299,222 @@ const Board = (() => {
     return true;
   }
 
-  // ---------- render ----------
-  function ballSprite(color, rpx) {
-    const key = color + '|' + Math.round(rpx * dpr);
-    if (ballCache[key]) return ballCache[key];
-    const pal = PALETTE[color] || PALETTE.gray1;
-    const R = Math.max(2, Math.round(rpx * dpr)), S = R * 2 + 4;
-    const c = document.createElement('canvas'); c.width = c.height = S;
-    const x = c.getContext('2d'), m = S / 2;
-    let gr = x.createRadialGradient(m - R * 0.35, m - R * 0.4, R * 0.1, m, m, R);
-    gr.addColorStop(0, css(mix(pal.ball, [255, 255, 255], 0.45)));
-    gr.addColorStop(0.45, css(pal.ball));
-    gr.addColorStop(0.92, css(mix(pal.ball, pal.dark, 0.6)));
-    gr.addColorStop(1, css(pal.dark));
-    x.fillStyle = gr; x.beginPath(); x.arc(m, m, R, 0, 7); x.fill();
-    // rim light
-    gr = x.createRadialGradient(m + R * 0.25, m + R * 0.35, R * 0.5, m, m, R * 1.02);
-    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.85, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,0.25)');
-    x.fillStyle = gr; x.beginPath(); x.arc(m, m, R, 0, 7); x.fill();
-    // specular
-    x.fillStyle = 'rgba(255,255,255,0.85)';
-    x.beginPath(); x.ellipse(m - R * 0.38, m - R * 0.42, R * 0.22, R * 0.14, -0.7, 0, 7); x.fill();
-    return ballCache[key] = c;
-  }
-  function drawBall(t, x, y, r, extra = {}) {
-    let X = sx(x), Y = sy(y), R = r * cam.s;
-    if (t.shake > 0) { const k = Math.sin(t.shake * 60) * 3 * (t.shake / 0.3); X += t.shakeDir[0] * k; Y -= t.shakeDir[1] * k; }
-    const sc = extra.scale ?? 1;
-    R *= sc;
-    if (R < 0.5) return;
-    if (shadowImg.complete && shadowImg.naturalWidth) {
-      const s = R * 2.6; g.globalAlpha = 0.55 * (extra.alpha ?? 1);
-      g.drawImage(shadowImg, X + R * 0.35 - s / 2, Y + R * 0.45 - s / 2, s, s); g.globalAlpha = 1;
+  // ---------- strand materials (switchable at runtime: Board.material = 'yarn') ----------
+  // strand(g, o): the current path is already built; o = { LW, OL, base, edge, dark, off } (off = dash phase in px so
+  // patterns stay fixed to the strand while a ball eats it). ball(g, X, Y, R, o): endpoint art; hit areas are unchanged.
+  const tint = (c, k) => mix(c, [255, 255, 255], k), shade = (c, k) => mix(c, [0, 0, 0], k);
+  const sk = (g, w, style, dash = null, off = 0, cap = 'round', dx = 0, dy = 0) => {
+    g.save(); if (dx || dy) g.translate(dx, dy);
+    g.lineWidth = Math.max(0.5, w); g.strokeStyle = style; g.lineCap = cap;
+    if (dash) { g.setLineDash(dash); g.lineDashOffset = off; }
+    g.stroke(); g.restore();
+  };
+  const disc = (g, X, Y, R, style) => { g.fillStyle = style; g.beginPath(); g.arc(X, Y, Math.max(0, R), 0, 7); g.fill(); };
+  const flatBall = (g, X, Y, R, o) => {
+    disc(g, X, Y, R, css(o.edge)); if (R > o.ol) disc(g, X, Y, R - o.ol, css(o.base));
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.ellipse(X - R * 0.36, Y - R * 0.38, R * 0.24, R * 0.15, -0.7, 0, 7); g.fill();
+  };
+  const glossBall = (g, X, Y, R, o) => {
+    disc(g, X + R * 0.08, Y + R * 0.22, R, 'rgba(0,0,0,0.16)');
+    disc(g, X, Y, R, css(o.edge));
+    const gr = g.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
+    gr.addColorStop(0, css(tint(o.base, 0.45))); gr.addColorStop(0.55, css(o.base)); gr.addColorStop(1, css(shade(o.base, 0.3)));
+    disc(g, X, Y, R - o.ol, gr);
+    g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(X - R * 0.32, Y - R * 0.42, R * 0.3, R * 0.16, -0.6, 0, 7); g.fill();
+  };
+  // ---------- yarn sprite pack (assets/art/Materials/Yarn, see Yarn_Assets_Claude.txt) ----------
+  // Strand tile 512 x 128: body 96 px thick on y=64, 4 twists (128 px each), neutral -> multiplied by the rope tint.
+  // Ball: Wraps (rotates, tinted) + Shading (screen-aligned, untinted), both 512 x 512 around a 440 px circle.
+  // Missing files fall back to the procedural yarn below.
+  const YARN = { ready: false, img: {}, tinted: new Map() };
+  const YARN_TINT = new Map([['red1', '#CE525B'], ['pink1', '#E990B4'], ['orange1', '#DF874E'], ['yellow1', '#E6BE52'], ['green1', '#9BC56E'],
+    ['green2', '#478358'], ['blue1', '#71B7D8'], ['blue2', '#435B92'], ['purple1', '#9569AD'], ['brown1', '#916349'], ['gray1', '#90969D']]
+    .map(([k, h]) => [PALETTE[k], [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]]));
+  (function loadYarn() {
+    const names = ['Yarn_Strand_Tile', 'Yarn_Ball_Wraps', 'Yarn_Ball_Shading', 'Yarn_Cord_Gold_Tile'];
+    let left = names.length;
+    for (const n of names) {
+      const im = new Image();
+      im.onload = () => { YARN.img[n] = im; if (--left === 0) { YARN.ready = true; dispatchEvent(new Event('lt-material')); } };
+      im.onerror = () => { left = -99; };
+      im.src = 'assets/art/Materials/Yarn/' + n + '.png';
     }
-    const sp = ballSprite(t.color, R);
+  })();
+  function yarnTinted(name, rgb) { // multiply tint, alpha preserved; cached per sprite + colour
+    const key = name + (rgb ? rgb.join(',') : 'raw');
+    if (YARN.tinted.has(key)) return YARN.tinted.get(key);
+    const im = YARN.img[name], c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    if (rgb) {
+      x.globalCompositeOperation = 'multiply'; x.fillStyle = css(rgb); x.fillRect(0, 0, c.width, c.height);
+      x.globalCompositeOperation = 'destination-in'; x.drawImage(im, 0, 0);
+    }
+    YARN.tinted.set(key, c); return c;
+  }
+  // mip chain: a 512-px texture drawn ~8 px tall in one step turns to mush (no mipmaps on canvas), so pick a copy
+  // pre-shrunk in halving steps (high-quality filtering) to just above the on-screen size
+  function yarnMip(name, rgb, devPx) {
+    const base = yarnTinted(name, rgb);
+    if (!base._mips) {
+      base._mips = [base];
+      let c = base;
+      while (c.height > 16) {
+        const n = document.createElement('canvas'); n.width = Math.max(1, Math.round(c.width / 2)); n.height = Math.max(1, Math.round(c.height / 2));
+        const x = n.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+        if (n.height <= 64) x.filter = 'contrast(1.1)';   // small copies: keep plies distinct after shrinking
+        x.drawImage(c, 0, 0, n.width, n.height);
+        base._mips.push(n); c = n;
+      }
+    }
+    let m = base._mips[0];
+    for (const c of base._mips) { if (c.height >= devPx * 1.15) m = c; else break; }
+    return m;
+  }
+  const devScale = g => { const t = g.getTransform ? g.getTransform() : null; return t ? Math.hypot(t.a, t.b) : 1; };
+  // slice renderer: U follows accumulated arc length (px), each slice turned to the local tangent; slices never cross a
+  // tile seam because the tile is divided into a whole number of slices
+  function yarnStrandSprite(g, o) {
+    if (!o.sample) return;
+    const W = o.LW * 1.3, sc = W / 96, tileLen = 512 * sc, N = Math.max(8, Math.ceil(tileLen / 3)), sl = tileLen / N, srcW = 512 / N;
+    const ds = devScale(g), Hdev = 128 * sc * ds;
+    const tex = o.gold ? yarnMip('Yarn_Cord_Gold_Tile', null, Hdev) : yarnMip('Yarn_Strand_Tile', o.tint || o.base, Hdev), tk = tex.height / 128;
+    g.save(); g.lineCap = 'butt';                                      // soft contact shadow under the strand (path already built)
+    g.translate(0, W * 0.22); g.lineWidth = W * 0.85; g.strokeStyle = 'rgba(70,40,15,0.13)'; g.stroke(); g.restore();
+    const ink = o.gold ? [170, 110, 0] : mix(o.tint || o.base, [0, 0, 0], 0.38);   // crisp silhouette under the soft fibres
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = W * 0.84; g.strokeStyle = css(ink); g.stroke(); g.restore();   // stays inside the 96-px body
+    const k0 = Math.floor(o.p0 / sl), k1 = Math.ceil(o.p1 / sl) - 1, H = 128 * sc;
+    for (let k = k0; k <= k1; k++) {
+      const pa = Math.max(o.p0, k * sl), pb = Math.min(o.p1, (k + 1) * sl); if (pb - pa <= 0.01) continue;
+      const pm = (pa + pb) / 2, q = o.sample(pm); if (!q) continue;
+      // tangent from a centred chord (+-0.35 W) instead of the raw polyline segment: slices turn smoothly through
+      // tight bends, so the inside edge stays closed and the outside edge has no steps
+      const qa = o.sample(Math.max(o.p0, pm - W * 0.35)), qb = o.sample(Math.min(o.p1, pm + W * 0.35));
+      let ang = Math.atan2(q[3], q[2]);
+      if (qa && qb && Math.hypot(qb[0] - qa[0], qb[1] - qa[1]) > 1e-3) ang = Math.atan2(qb[1] - qa[1], qb[0] - qa[0]);
+      // source X = (distance along rope / scale) mod 512, distance counted from the rope's start
+      const u0 = ((k % N) + N) % N * srcW + (pa - k * sl) / sc, uw = (pb - pa) / sc;
+      g.save(); g.translate(q[0], q[1]); g.rotate(ang);
+      g.drawImage(tex, u0 * tk, 0, Math.max(0.5, uw * tk), tex.height, -(pb - pa) / 2 - 0.6, -H / 2, pb - pa + 1.2, H);
+      g.restore();
+    }
+  }
+  function yarnBallSprite(g, X, Y, R, o) {
+    const D = 2 * R, S = D * 512 / 440;
+    disc(g, X + R * 0.06, Y + R * 0.2, R * 0.98, 'rgba(70,40,15,0.18)');   // contact shadow
+    g.save(); g.translate(X, Y); g.rotate(o.spin || 0);
+    const ds = devScale(g);
+    g.drawImage(yarnMip('Yarn_Ball_Wraps', o.tint || o.base, S * ds), -S / 2, -S / 2, S, S);
+    g.restore();
+    g.drawImage(yarnMip('Yarn_Ball_Shading', null, S * ds), X - S / 2, Y - S / 2, S, S);  // stays screen-aligned: highlight at 10 o'clock
+  }
+  const MATS = {
+    flat: { name: 'Phẳng (mặc định)', wf: 1,
+      strand(g, o) { sk(g, o.LW, css(o.edge)); sk(g, o.LW - 2 * o.OL, css(o.base)); },
+      ball: flatBall },
+    yarn: { name: 'Cuộn len', wf: 1.3,
+      // a real 2-ply yarn: fuzzy halo, darker core, slanted plies laid along the strand (fixed to arc length so they
+      // don't crawl while the ball winds it up), a light glint on every ply and a few stray fibres
+      strand(g, o) {
+        if (YARN.ready) return yarnStrandSprite(g, o);
+        const W = o.LW * 1.3, base = o.base;
+        sk(g, W * 1.22, css(base, 0.22));
+        sk(g, W, css(shade(base, 0.32)));
+        if (!o.sample) return;
+        const step = W * 0.62, n0 = Math.ceil(o.p0 / step), n1 = Math.floor(o.p1 / step);
+        const ply = new Path2D(), glint = new Path2D(), hair = new Path2D();
+        for (let k = n0; k <= n1; k++) {
+          const q = o.sample(k * step); if (!q) continue;
+          const [x, y, tx, ty] = q, nx = -ty, ny = tx;
+          ply.moveTo(x + nx * W * 0.4 - tx * W * 0.3, y + ny * W * 0.4 - ty * W * 0.3);
+          ply.lineTo(x - nx * W * 0.4 + tx * W * 0.3, y - ny * W * 0.4 + ty * W * 0.3);
+          glint.moveTo(x + nx * W * 0.28 - tx * W * 0.26, y + ny * W * 0.28 - ty * W * 0.26);
+          glint.lineTo(x + nx * W * 0.02 - tx * W * 0.06, y + ny * W * 0.02 - ty * W * 0.06);
+          const h = (k * 2654435761) >>> 0;
+          if (h % 5 === 0) { const sd = h & 8 ? 1 : -1, bx = x + sd * nx * W * 0.48, by = y + sd * ny * W * 0.48;
+            hair.moveTo(bx, by); hair.lineTo(bx + sd * nx * W * 0.3 + tx * W * 0.2, by + sd * ny * W * 0.3 + ty * W * 0.2); }
+        }
+        g.save(); g.lineCap = 'round';
+        g.lineWidth = W * 0.36; g.strokeStyle = css(tint(base, 0.12)); g.stroke(ply);
+        g.lineWidth = Math.max(1, W * 0.1); g.strokeStyle = css(tint(base, 0.5), 0.75); g.stroke(glint);
+        g.lineWidth = Math.max(0.8, W * 0.06); g.strokeStyle = css(tint(base, 0.2), 0.7); g.stroke(hair);
+        g.restore();
+      },
+      // yarn ball: wound thread bands that turn as the ball rolls (o.spin) and a ball that grows as it winds (o.grow)
+      ball(g, X, Y, R, o) {
+        if (YARN.ready) return yarnBallSprite(g, X, Y, R * (o.grow || 1), o);   // sprite: existing ball size (D = 2R), grows as it winds
+        R *= 1.2 * (o.grow || 1);
+        const base = o.base;
+        disc(g, X + R * 0.06, Y + R * 0.2, R, 'rgba(0,0,0,0.16)');                            // contact shadow
+        disc(g, X, Y, R * 1.07, css(base, 0.3));                                             // fuzz
+        disc(g, X, Y, R, css(shade(base, 0.2)));
+        g.save(); g.beginPath(); g.arc(X, Y, R, 0, 7); g.clip(); g.translate(X, Y);
+        g.lineCap = 'round';
+        const a0 = (o.seed % 7) * 0.7 + (o.spin || 0);
+        // under-layer: dense parallel wraps; over-layers: two crossing bands of wraps, each laid on a dark gap so they read on top
+        const wraps = (ang, n, gap, w, bow, under) => {
+          g.save(); g.rotate(ang);
+          for (let i = -n; i <= n; i++) {
+            const y = i * gap;
+            if (under) { g.lineWidth = w * 1.5; g.strokeStyle = css(shade(base, 0.45), 0.85); g.beginPath(); g.moveTo(-R * 1.1, y); g.quadraticCurveTo(0, y + bow, R * 1.1, y); g.stroke(); }
+            g.lineWidth = w; g.strokeStyle = css(i % 2 ? tint(base, 0.2) : tint(base, 0.05));
+            g.beginPath(); g.moveTo(-R * 1.1, y); g.quadraticCurveTo(0, y + bow, R * 1.1, y); g.stroke();
+            g.lineWidth = Math.max(0.8, w * 0.28); g.strokeStyle = css(tint(base, 0.55), 0.6);
+            g.beginPath(); g.moveTo(-R * 0.85, y - w * 0.25); g.quadraticCurveTo(0, y + bow - w * 0.25, R * 0.85, y - w * 0.25); g.stroke();
+          }
+          g.restore();
+        };
+        wraps(a0, 5, R * 0.2, R * 0.15, R * 0.18, false);
+        wraps(a0 + 1.15, 1, R * 0.2, R * 0.15, -R * 0.3, true);
+        wraps(a0 - 1.0, 1, R * 0.2, R * 0.14, R * 0.34, true);
+        g.restore();
+        const sh = g.createRadialGradient(X - R * 0.3, Y - R * 0.35, R * 0.2, X, Y, R);        // spherical shading
+        sh.addColorStop(0, 'rgba(255,255,255,0.22)'); sh.addColorStop(0.6, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.35)');
+        disc(g, X, Y, R, sh);
+      } },
+  };
+  let material = 'flat';
+  try { const m = localStorage.getItem('lt_material'); if (m && MATS[m]) material = m; } catch (e) { }
+  // paint any screen-space polyline with a material (used by the Home map cord): pts = [[x, y], ...]
+  function paintPath(x, pts, { LW = 12, color = [255, 194, 26], dark = null, key = material, gold = false } = {}) {
+    const M = MATS[key] || MATS.flat, cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    x.lineJoin = 'round'; x.lineCap = 'round';
+    x.beginPath(); pts.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y));
+    let j = 0;
+    const sample = p => { if (p < cum[j]) j = 0; while (j < cum.length - 2 && cum[j + 1] < p) j++;
+      const a = pts[j], b = pts[j + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = (p - cum[j]) / l;
+      return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, (b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    const dk = dark || mix(color, [0, 0, 0], 0.45);
+    M.strand(x, { LW, OL: LW / 6, base: color, edge: mix(color, dk, 0.75), dark: dk, off: 0, p0: 0, p1: cum[cum.length - 1], sample, gold });
+  }
+  // preview: draws a sample strand + endpoint of a material into any canvas (used by the side panel)
+  function previewMaterial(cvs, key, palKey = 'red1') {
+    const M = MATS[key], pal = PALETTE[palKey], x = cvs.getContext('2d'), w = cvs.width, h = cvs.height, k = h / 64;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); x.lineJoin = 'round'; x.lineCap = 'round';
+    const pts = [], cum = [0];
+    for (let i = 0; i <= 80; i++) { const u = i / 80; pts.push([14 * k + u * (w - 40 * k), h / 2 + Math.sin(u * Math.PI * 2) * 12 * k]); if (i) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+    x.beginPath(); pts.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y));
+    const sample = p => { let i = 0; while (i < cum.length - 2 && cum[i + 1] < p) i++; const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = (p - cum[i]) / l;
+      return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, (b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+    const ed = mix(pal.ball, pal.dark, 0.75);
+    M.strand(x, { LW: 10 * k, OL: 1.6 * k, base: pal.ball, edge: ed, dark: pal.dark, off: 0, p0: 0, p1: cum[cum.length - 1], sample, tint: YARN_TINT.get(pal) });
+    M.ball(x, w - 22 * k, h / 2, 11 * k, { ol: 1.6 * k, base: pal.ball, edge: ed, dark: pal.dark, seed: 3, tint: YARN_TINT.get(pal) });
+  }
+
+  // ---------- render: Cartoon 2D ----------
+  // Sizes are design px of the 1080-wide UI (UI.scale converts to screen px) and grow with zoom (z):
+  // stroke 12 total with a 2-unit darker outline each side, endpoint diameter 28 (small) / ~54 (large, from level data).
+  const D = () => (window.UI && UI.scale ? UI.scale : 0.4) * (cam.s / (cam.fit || cam.s));
+  const hue = t => t.pal.ball, edge = t => mix(t.pal.ball, t.pal.dark, 0.75);
+  function drawBall(t, x, y, r, extra = {}) {
+    let X = sx(x), Y = sy(y), R = 14 * (r / BALL_R) * D();
+    if (t.shake > 0) { const k = Math.sin(t.shake * 60) * 3 * (t.shake / 0.3); X += t.shakeDir[0] * k; Y -= t.shakeDir[1] * k; }
+    R *= extra.scale ?? 1;
+    if (R < 0.5) return;
+    const ol = Math.max(1, 2 * D());
     g.globalAlpha = extra.alpha ?? 1;
-    g.drawImage(sp, X - sp.width / dpr / 2, Y - sp.height / dpr / 2, sp.width / dpr, sp.height / dpr);
+    const spin = extra.roll ? extra.roll * cam.s / Math.max(1, R) : 0;   // rolled distance / radius = turn angle
+    MATS[material].ball(g, X, Y, R, { ol, base: hue(t), edge: edge(t), dark: t.pal.dark, seed: t.id || 0, spin, grow: extra.grow || 1, tint: YARN_TINT.get(t.pal) });
     if (t.flash > 0) { g.fillStyle = `rgba(255,40,40,${Math.min(0.75, t.flash * 2.2)})`; g.beginPath(); g.arc(X, Y, R, 0, 7); g.fill(); }
     g.globalAlpha = 1;
   }
@@ -342,6 +526,12 @@ const Board = (() => {
     g.lineTo(sx(b[0]), sy(b[1]));
     g.lineWidth = width; g.strokeStyle = style; g.stroke();
   }
+  function pathRange(t, s0, s1) { // builds (does not stroke) the path of t between arc lengths s0..s1
+    const a = at(t, s0), b = at(t, s1);
+    g.beginPath(); g.moveTo(sx(a[0]), sy(a[1]));
+    for (let i = a[2] + 1; i <= b[2]; i++) g.lineTo(sx(t.P[2 * i]), sy(t.P[2 * i + 1]));
+    g.lineTo(sx(b[0]), sy(b[1]));
+  }
   function lineRange(t) {
     if (t.state === 'idle') return [0, t.L];
     if (t.state === 'gone' || t.state === 'done') return null;
@@ -352,84 +542,65 @@ const Board = (() => {
     g.clearRect(0, 0, W, H);
     if (!level) return;
     g.lineCap = 'round'; g.lineJoin = 'round';
-    const op = opening, ease = 1 - Math.pow(1 - op, 3);
-    // lines
+    const op = opening, ease = 1 - Math.pow(1 - op, 3), d = D();
+    const LW = 12 * d, OL = 2 * d;
+    const ht = cutMode ? null : (hint || tutorialTarget());
+    // lines in level order; each strand = outline pass + fill pass so crossings stay traceable
     for (const t of tapes) {
       let rg = lineRange(t); if (!rg) continue;
       if (op < 1) rg = [rg[0], rg[0] + (rg[1] - rg[0]) * ease];
-      const w = Math.max(2.2, t.w * cam.s);
-      const flash = t.flash > 0;
-      strokeRange(t, rg[0], rg[1], w + 2.4, css(mix(t.pal.line, [0, 0, 0], 0.32), 0.9));
-      strokeRange(t, rg[0], rg[1], w, flash ? css(mix(t.pal.line, [255, 30, 30], 0.7)) : css(t.pal.line));
-      if (w > 4) strokeRange(t, rg[0], rg[1], w * 0.28, css(mix(t.pal.line, [255, 255, 255], 0.45), 0.55));
+      if (cutMode && cutTarget === t) strokeRange(t, rg[0], rg[1], LW * MATS[material].wf + 10 * d, 'rgba(233,86,80,0.95)'); // the line the selector resolves
+      if (ht && ht.t === t && t.state === 'idle') strokeRange(t, 0, t.L, LW * MATS[material].wf + 10 * d, `rgba(255,255,255,${0.55 + 0.3 * Math.sin(time * 6)})`);
+      pathRange(t, rg[0], rg[1]);
+      const base = t.flash > 0 ? mix(hue(t), [255, 30, 30], 0.6) : hue(t);
+      const sample = p => {                                       // screen point + unit tangent at p screen-px of arc length
+        const a = at(t, p / cam.s), i = Math.min(a[2], t.P.length / 2 - 2);
+        let tx = t.P[2 * i + 2] - t.P[2 * i], ty = -(t.P[2 * i + 3] - t.P[2 * i + 1]); const l = Math.hypot(tx, ty) || 1;
+        return [sx(a[0]), sy(a[1]), tx / l, ty / l];
+      };
+      const yt = YARN_TINT.get(t.pal), tint = yt && (t.flash > 0 ? mix(yt, [255, 60, 60], 0.6) : yt);
+      MATS[material].strand(g, { LW, OL, base, edge: edge(t), dark: t.pal.dark, off: rg[0] * cam.s, p0: rg[0] * cam.s, p1: rg[1] * cam.s, sample, tint });
     }
-    if (cutMode) {
-      const a = 0.25 + 0.2 * Math.sin(time * 8);
-      for (const t of tapes) if (t.state === 'idle') strokeRange(t, 0, t.L, Math.max(2.2, t.w * cam.s) + 10, `rgba(255,80,60,${a})`);
-    }
-    // hint / tutorial path highlight
-    const ht = cutMode ? null : (hint || tutorialTarget());
-    if (ht && ht.t.state === 'idle') {
-      const a = 0.35 + 0.25 * Math.sin(time * 6);
-      strokeRange(ht.t, 0, ht.t.L, Math.max(2.2, ht.t.w * cam.s) + 8, `rgba(255,255,255,${a})`);
-    }
-    // balls
-    const bs = ease;
+    // endpoints
     for (const t of tapes) {
       if (t.state === 'gone') continue;
       if (t.state === 'done') {
-        const k = 1 - t.doneT / 0.25;
-        const p = t.dir > 0 ? endPos(t) : startPos(t);
-        drawBall(t, p[0], p[1], farR(t), { scale: 1 + (1 - k) * 0.3, alpha: k });
+        const k = 1 - t.doneT / 0.25, p = t.dir > 0 ? endPos(t) : startPos(t);
+        drawBall(t, p[0], p[1], farR(t), { scale: 1 + (1 - k) * 0.3, alpha: k, roll: t.L * (t.dir || 1), grow: 1.4 });
         continue;
       }
       if (t.state === 'idle') {
         const p = startPos(t), q = endPos(t);
-        drawBall(t, p[0], p[1], t.rS, { scale: bs }); drawBall(t, q[0], q[1], t.rE, { scale: bs });
-      } else {
-        const far = t.dir > 0 ? endPos(t) : startPos(t);
-        drawBall(t, far[0], far[1], farR(t));
-      }
+        drawBall(t, p[0], p[1], t.rS, { scale: ease }); drawBall(t, q[0], q[1], t.rE, { scale: ease });
+      } else { const far = t.dir > 0 ? endPos(t) : startPos(t); drawBall(t, far[0], far[1], farR(t)); }
     }
     // moving balls on top
     for (const t of tapes) {
       if (t.state === 'move' || t.state === 'hit' || t.state === 'return') {
         const m = movingPos(t);
-        // trail
-        for (let k = 1; k <= 5; k++) {
-          const dd = t.d - k * 0.09 * (t.state === 'return' ? -1 : 1);
-          if (dd < 0 || dd > t.L) continue;
-          const q = at(t, t.dir > 0 ? dd : t.L - dd);
-          g.fillStyle = css(mix(t.pal.ball, [255, 255, 255], 0.3), 0.22 * (1 - k / 6));
-          g.beginPath(); g.arc(sx(q[0]), sy(q[1]), originR(t) * cam.s * (1 - k * 0.12), 0, 7); g.fill();
-        }
         let sc = 1;
         if (t.state === 'hit') sc = 1 - 0.25 * Math.sin(Math.min(1, t.hitT / 0.2) * Math.PI);
-        drawBall(t, m[0], m[1], originR(t), { scale: sc });
+        drawBall(t, m[0], m[1], originR(t), { scale: sc, roll: t.d * (t.dir || 1), grow: 1 + 0.4 * Math.min(1, t.d / (t.L || 1)) });   // winds the strand up
       }
     }
     // effects
     for (const f of fx) {
       if (f.k === 'ring') {
-        const k = f.t / f.dur, r = (0.45 + (3.25 - 0.45) * (1 - Math.pow(1 - k, 2))) * cam.s * 0.35;
-        g.strokeStyle = `rgba(255,70,60,${(1 - k) * 0.8})`; g.lineWidth = 0.12 * cam.s * (1 - k * 0.5);
+        const k = f.t / f.dur, r = (20 + 60 * (1 - Math.pow(1 - k, 2))) * d;
+        g.strokeStyle = `rgba(233,86,80,${(1 - k) * 0.85})`; g.lineWidth = 6 * d * (1 - k * 0.5);
         g.beginPath(); g.arc(sx(f.x), sy(f.y), r, 0, 7); g.stroke();
       } else if (f.k === 'splash') {
         const t = f.t, rev = Math.min(1, t / 0.22), dis = Math.max(0, (t - 0.3) / 0.55);
-        const S = f.r * cam.s * 6.5 * (0.6 + 0.4 * rev);
+        const S = 14 * (f.r / BALL_R) * d * 6 * (0.6 + 0.4 * rev);
         if (f.img.complete) {
           g.save(); g.translate(sx(f.x), sy(f.y)); g.rotate(f.rot);
           g.globalAlpha = (1 - dis) * 0.95;
-          const c = tintSplash(f.img, f.c);
-          g.drawImage(c, -S / 2, -S / 2, S, S); g.restore(); g.globalAlpha = 1;
+          g.drawImage(tintSplash(f.img, f.c), -S / 2, -S / 2, S, S); g.restore(); g.globalAlpha = 1;
         }
       }
     }
-    // hand pointer for hint/tutorial
-    if (ht && ht.t.state === 'idle') {
-      const p = ht.dir > 0 ? startPos(ht.t) : endPos(ht.t);
-      UIHand(sx(p[0]), sy(p[1]));
-    } else UIHand(null);
+    if (ht && ht.t.state === 'idle') { const p = ht.dir > 0 ? startPos(ht.t) : endPos(ht.t); UIHand(sx(p[0]), sy(p[1])); }
+    else UIHand(null);
   }
   const splashCache = new Map();
   function tintSplash(img, c) {
@@ -455,7 +626,7 @@ const Board = (() => {
     const rel = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture(e.pointerId); const p = rel(e); pts.set(e.pointerId, p);
-      if (pts.size === 1) { downAt = { p, cam: { x: cam.x, y: cam.y } }; moved = false; }
+      if (pts.size === 1) { downAt = { p, cam: { x: cam.x, y: cam.y } }; moved = false; cutTarget = cutMode ? pickTape(p[0], p[1]) : null; }
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.s, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; moved = true; }
     });
     cv.addEventListener('pointermove', e => {
@@ -478,7 +649,7 @@ const Board = (() => {
           if (cutMode) { const t = pickTape(p[0], p[1]); if (t && cut(t)) cutMode = false; }
           else { const h = pick(p[0], p[1]); if (h) tap(h.t, h.dir); }
         }
-        downAt = null;
+        downAt = null; cutTarget = null;
         if (cam.s < cam.fit) { cam.s = cam.fit; clampCam(); }
       }
     };
@@ -488,22 +659,26 @@ const Board = (() => {
   function zoomAt(px, py, s) {
     const x = wx(px), y = wy(py);
     cam.s = Math.max(cam.minS, Math.min(cam.maxS, s));
-    cam.x = x - (px - W / 2) / cam.s; cam.y = y + (py - view.top - (H - view.top - view.bottom) / 2) / cam.s;
+    cam.x = x - (px - vcx()) / cam.s; cam.y = y + (py - vcy()) / cam.s;
     clampCam();
   }
 
   let last = performance.now();
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    requestAnimationFrame(loop); // schedule first: one bad frame must never stop the board
     if (level) { update(dt); render(); }
-    requestAnimationFrame(loop);
   }
   function emit(k, ...a) { if (ev[k]) ev[k](...a); }
   return {
-    init, load, resize, setViewInsets, showHint, refill, findHint, progress, summary, ev,
+    init, load, resize, setViewInsets, setViewport, showHint, refill, findHint, progress, summary, ev,
+    get materials() { return Object.fromEntries(Object.entries(MATS).map(([k, v]) => [k, v.name])); },
+    get material() { return material; },
+    set material(k) { if (MATS[k]) { material = k; try { localStorage.setItem('lt_material', k); } catch (e) { } dispatchEvent(new Event('lt-material')); } },
+    previewMaterial, paintPath,
     get hearts() { return hearts; }, get tapes() { return tapes; }, get level() { return level; },
     set frozen(v) { frozen = v; }, get frozen() { return frozen; },
-    set cutMode(v) { cutMode = !!v; }, get cutMode() { return cutMode; },
+    set cutMode(v) { cutMode = !!v; cutTarget = null; }, get cutMode() { return cutMode; },
     clear() { level = null; tapes = []; g && g.clearRect(0, 0, cv.width, cv.height); UIHand(null); },
     // test helpers
     _tap: (id, dir) => { const t = tapes.find(u => u.id === id); if (t && t.state === 'idle') tap(t, dir); },

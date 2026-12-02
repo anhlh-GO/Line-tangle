@@ -229,14 +229,29 @@ const UI = (() => {
     window.addEventListener('resize', resize);
   }
   const panels = [];
+  // Full-bleed: #app fills the window; the 1080 x 1920 reference canvas is fitted uniformly inside the safe area.
+  // UI.refW x UI.refH is the whole window in design px; UI.colX is the left edge of the centred 1080 column;
+  // UI.safe holds the safe-area insets in design px. Backgrounds cover the whole window, controls live in the column.
+  function safeInsets() {
+    let p = document.getElementById('safeprobe');
+    if (!p) { p = document.createElement('div'); p.id = 'safeprobe'; document.body.appendChild(p); }
+    const cs = getComputedStyle(p);
+    return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+  }
   function resize() {
     const app = document.getElementById('app');
-    const W = innerWidth, H = innerHeight;
-    const aw = Math.min(W, H * 0.5625), ah = H; // mobile portrait frame, at most 9:16
-    app.style.width = aw + 'px'; app.style.height = ah + 'px';
-    const s = aw / REF_W; refH = ah / s;
-    root.style.transform = `scale(${s})`; root.style.width = REF_W + 'px'; root.style.height = refH + 'px';
-    UI.scale = s; UI.refH = refH; UI.appW = aw; UI.appH = ah;
+    // portrait phones: full-bleed. Wider windows (desktop / landscape): a portrait phone frame (390 x 844, ~9:19.5)
+    // centred in the window, so the PC shows exactly what a phone shows.
+    const H = innerHeight, landscape = innerWidth / H > 0.75;
+    const W = landscape ? Math.round(H * 390 / 844) : innerWidth, ins = safeInsets();
+    app.style.width = W + 'px'; app.style.height = H + 'px'; app.style.marginTop = '0'; app.style.marginLeft = ((innerWidth - W) / 2) + 'px';
+    const uW = W - ins.l - ins.r, uH = H - ins.t - ins.b;
+    const s = Math.min(uW / REF_W, uH / 1920);
+    refH = H / s;
+    root.style.transform = `scale(${s})`; root.style.width = (W / s) + 'px'; root.style.height = refH + 'px';
+    UI.scale = s; UI.refH = refH; UI.refW = W / s; UI.appW = W; UI.appH = H;
+    UI.safe = { top: ins.t / s, bottom: ins.b / s, left: ins.l / s, right: ins.r / s };
+    UI.colX = ins.l / s + (uW / s - REF_W) / 2;
     for (const p of panels) if (p.active) p.layout(REF_W, refH);
     if (UI.onResize) UI.onResize();
   }

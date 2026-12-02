@@ -1,7 +1,6 @@
 'use strict';
-// Game flow + Tangle Art UI (Home, Gameplay, Settings, Shop, popups). Layout follows docs/UI-Assembly-Guide.md;
-// coordinates are in the 1080px-wide #ui frame (height UI.refH). Static labels use the art's Text PNGs,
-// dynamic text (coins, lives, level numbers) uses DejaVu Sans Bold, the font those PNGs were rendered with.
+// Game flow + Tangle Art UI (13-screen pass). Layout: design px on a 1080 x 1920 canvas; shared slots and every
+// sprite binding live in js/ui-map.js (UIMAP), the per-popup rectangles below follow the UI spec screen by screen.
 (async () => {
   const qs = new URLSearchParams(location.search);
   const SKEY = 'lt_save' + (qs.get('slot') || '');
@@ -11,82 +10,57 @@
   const today = new Date().toISOString().slice(0, 10);
   if (save.day !== today) { save.day = today; save.today = 0; persist(); }
 
-  // ---------- economy (prototype defaults) ----------
+  // ---------- economy / catalog (prototype values) ----------
   const MAX_LIVES = 5, REGEN_MS = 20 * 60 * 1000;
-  const REVIVE_COST = 100, REFILL_COST = 300, DAILY_REWARD = 100;
+  const REVIVE_COST = 100, REVIVE_HEARTS = 3, REFILL_COST = 300, DAILY_REWARD = 100;
   const WIN_REWARD = [20, 30, 40, 40]; // by difficulty
-  const BOOST = { hint: { n: 3, cost: 150, name: 'Hint', icon: 'Gameplay/Bottom_Left_Hint_Icon' }, cut: { n: 3, cost: 200, name: 'Cut', icon: 'Gameplay/Bottom_Right_Cut_Icon' } };
-  const PACKS = [[100, '$1.99', 'Pack_100_Coin_Icon'], [300, '$7.99', 'Pack_300_Coin_Icon'], [1000, '$14.99', 'Pack_1000_Coin_Icon'],
-    [2000, '$29.99', 'Pack_2000_Coin_Icon'], [5000, '$54.99', 'Pack_5000_Coin_Bag_Icon'], [10000, '$99.99', 'Pack_10000_Coin_Chest_Icon']];
+  const BOOST = {
+    hint: { n: 3, cost: 150, name: 'Hint', skin: 'icon.hint', desc: 'Lights up a ball whose path is clear\nand shows you where to tap.' },
+    cut: { n: 3, cost: 200, name: 'Cut', skin: 'icon.cut', desc: 'Tap any line on the board\nto cut it away.' },
+  };
+  const PACKS = [{ n: 100, price: '$1.99' }, { n: 300, price: '$7.99' }, { n: 1000, price: '$14.99' },
+    { n: 2000, price: '$29.99' }, { n: 5000, price: '$54.99' }, { n: 10000, price: '$99.99' }];
+  const OFFER = { price: '$14.99', noAds: true, hints: 3, cuts: 3, coins: 2000 }; // Ad-Free Deal: ONE source for the Shop banner + purchase popup
+  const fmtN = n => String(n);   // plain digits, no thousands separator (2000)
 
   const bar = document.querySelector('#loading .bar i');
   const setLoad = f => bar.style.width = (f * 100) + '%';
   await UI.init(); setLoad(0.1);
   const CFG = await fetch('data/config.json').then(r => r.json()); setLoad(0.2);
-  await document.fonts.load('40px DejaVuB').catch(() => { });
+  await document.fonts.load('40px BalooDa').catch(() => { });
+  {
+    const files = await fetch('assets/art/manifest.json').then(r => r.json()).catch(() => []);
+    let done = 0;
+    await Promise.all(files.map(f => new Promise(res => { const im = new Image(); im.onload = im.onerror = () => { setLoad(0.2 + 0.7 * (++done / files.length)); res(); }; im.src = 'assets/art/' + f; })));
+  }
 
-  // ---------- DOM helpers ----------
-  const ART = 'assets/art/';
-  const root = document.getElementById('ui');
-  const mk = (cls, parent, tag = 'div') => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
-  const url = p => `url("${ART}${p}.png")`;
-  function sp(path, parent, cls = '') { const e = mk('sp ' + cls, parent); e.style.backgroundImage = url(path); return e; }
-  // place by centre (cx, cy) and size; fromBottom: cy is measured from the bottom edge
-  function box(e, cx, cy, w, h, fromBottom) {
-    const s = e.style; s.left = (cx - w / 2) + 'px'; s.width = w + 'px'; s.height = h + 'px';
-    if (fromBottom) { s.bottom = (cy - h / 2) + 'px'; s.top = ''; } else { s.top = (cy - h / 2) + 'px'; s.bottom = ''; }
-    return e;
+  const K = UIKit, C = K.M.color, WHITE = C.white, NAVY = C.navy, BROWN = C.brown;
+  const UIroot = document.getElementById('ui');
+  const tx = (parent, r, s, size, color = NAVY, cls = '') => K.text(parent, r, s, size, color, cls + (color === WHITE ? ' tsh' : ''));
+  // lay out [text | {skin, w, h}] items centred in box with a 16-unit gap (icon + text CTAs, coin rows)
+  function rowItems(parent, box, items, size, color = NAVY, gap = 16) {
+    const ws = items.map(it => typeof it === 'string' ? K.textWidth(it, size) : it.w);
+    const total = ws.reduce((a, b) => a + b, 0) + gap * (items.length - 1), k = Math.min(1, box[2] / total);
+    let x = box[0] + (box[2] - total * k) / 2;
+    return items.map((it, i) => {
+      const w = ws[i] * k, e = typeof it === 'string' ? tx(parent, [x - 2, box[1], w + 4, box[3]], it, size * k, color)
+        : K.art(parent, [x, box[1] + (box[3] - it.h * k) / 2, it.w * k, it.h * k], it.skin);
+      x += w + gap * k; return e;
+    });
   }
-  function txt(parent, cls, text, size) { const e = mk('t ' + cls, parent); e.textContent = text; if (size) e.style.fontSize = size + 'px'; return e; }
-  function onTap(e, fn, sound = true) {
-    e.classList.add('btn');
-    e.addEventListener('click', ev => { ev.stopPropagation(); if (sound) Sfx.play('Sound_ClickButton'); fn(ev); });
-    return e;
-  }
-  // live text in the art's colours (crisp at any scale; replaces the Text/*.png labels)
-  const WHITE = '#fffdf7', NAVY = '#0c3370';
-  function lbl(parent, text, color, cx, cy, size, w = 700) {
-    const e = box(txt(parent, color === WHITE ? 'tsh' : '', text, size), cx, cy, w, size * 1.4);
-    e.style.color = color; e.style.pointerEvents = 'none'; return e;
-  }
-  // 9-slice (3-slice when top/bottom = 0: only stretched sideways, no horizontal seams): corners keep their shape. [srcW, srcH, top, right, bottom, left] in source px
-  const SLICE = {
-    'Shared/Top_Level_Coin_Wallet_Blank': [293, 112, 0, 56, 0, 56], 'Shared/Bottom_Green_Button_Blank': [358, 129, 0, 64, 0, 64],
-    'Navigation/Bottom_Tray_Blank': [422.5, 126, 0, 57, 0, 57], 'Shop/Top_Header_Blank': [430, 123, 0, 62, 0, 62],
-    'Home/Left_Daily_Label_Blank': [393, 175, 0, 87, 0, 87], 'Home/Right_No_Ads_Badge_Blank': [337, 201, 0, 100, 0, 100],
-    'Gameplay/Top_Progress_Track_Blank': [392, 50, 0, 25, 0, 25], 'Gameplay/Top_Progress_Fill_Orange': [394, 51, 0, 25, 0, 25],
-  };
-  function nine(el, path, h) { // el already sized; h = its rendered height (ref px)
-    const [W, Hs, t, r, b, l] = SLICE[path], k = h / Hs;
-    el.style.backgroundImage = 'none'; el.style.isolation = 'isolate';
-    const f = mk('nine'); el.prepend(f);
-    Object.assign(f.style, { borderWidth: `${t * k}px ${r * k}px ${b * k}px ${l * k}px`,
-      borderImageSource: url(path), borderImageSlice: `${t / Hs * 100}% ${r / W * 100}% ${b / Hs * 100}% ${l / W * 100}% fill` });
-    return el;
-  }
-  // stretched blank with 9-slice, placed like box()
-  function blank(path, parent, cls, cx, cy, w, h, fromBottom) {
-    const e = box(sp(path, parent, cls), cx, cy, w, h, fromBottom), [W, Hs] = SLICE[path], r = (w / h) / (W / Hs);
-    return r > 0.87 && r < 1.15 ? e : nine(e, path, h); // near-native aspect: plain image, no slice seams
-  }
-  const pic = (path, w, h, parent) => { const e = mk('pic', parent); e.style.backgroundImage = url(path); e.style.width = w + 'px'; e.style.height = h + 'px'; return e; };
+  const coin = (s = 48) => ({ skin: 'icon.coin', w: s, h: s });
   function toast(text, ms = 1500) {
-    const t = mk('toast', root); t.textContent = text; t.style.top = (UI.refH * 0.34) + 'px';
+    const t = K.mk('toast', UIroot); t.textContent = text;
+    t.style.left = (UI.colX + 540) + 'px'; t.style.top = (UI.refH * 0.36) + 'px';
     setTimeout(() => t.remove(), ms);
   }
   const bump = e => { e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); };
-
-  // preload every art PNG we use (avoids pop-in on first open)
-  {
-    const files = await fetch(ART + 'manifest.json').then(r => r.json()).catch(() => []);
-    let done = 0;
-    await Promise.all(files.map(f => new Promise(res => { const im = new Image(); im.onload = im.onerror = () => { setLoad(0.2 + 0.7 * (++done / files.length)); res(); }; im.src = ART + f; })));
-  }
+  const shake = e => { e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); };
 
   // ---------- levels ----------
-  const DIFF = [null, ['Hard', '#e2433b'], ['Super Hard', '#8a2be2'], ['Nightmare', '#5a2bd6']];
+  const DIFF = [null, ['Hard', '#E2433B'], ['Super Hard', '#8A2BE2'], ['Nightmare', '#5A2BD6']];
   const order = CFG.order;
-  function levelName(i) { // 0-based progress index (loops after the list)
+  function levelName(i) {
     if (i < order.length) return order[i];
     const ls = CFG.loopStart - 1, span = order.length - ls;
     return order[ls + ((i - order.length) % span)];
@@ -94,7 +68,7 @@
   const diffOf = name => CFG.diff[name] || 0;
   const dailyId = (CFG.daily.find(d => d[0] === today) || CFG.daily[(new Date().getDate() + new Date().getMonth() * 31) % CFG.daily.length])[1];
 
-  // ---------- lives ----------
+  // ---------- lives (Home resource; distinct from the 3 run hearts) ----------
   function tickLives() {
     if (save.lives >= MAX_LIVES) { save.lifeAt = 0; return; }
     if (!save.lifeAt) save.lifeAt = Date.now();
@@ -106,282 +80,488 @@
   function loseLife() { if (save.lives >= MAX_LIVES) save.lifeAt = Date.now(); save.lives = Math.max(0, save.lives - 1); persist(); }
   function lifeTimer() {
     if (save.lives >= MAX_LIVES) return 'Full';
-    const ms = Math.max(0, REGEN_MS - (Date.now() - save.lifeAt)), s = Math.ceil(ms / 1000);
+    const s = Math.ceil(Math.max(0, REGEN_MS - (Date.now() - save.lifeAt)) / 1000);
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   }
 
-  // ---------- shared widgets ----------
-  const coinLabels = [];
-  // pill (Top_Level_Coin_Wallet_Blank) + icon on the left + plus button on the right
-  function wallet(parent, kind, cx, cy, w, h, onPlus) {
-    const g = box(mk('grp', parent), cx, cy, w, h);
-    nine(sp('Shared/Top_Level_Coin_Wallet_Blank', g, 'full'), 'Shared/Top_Level_Coin_Wallet_Blank', h);
-    const icon = box(sp(kind === 'coin' ? 'Shared/Top_Coin_Icon' : 'Gameplay/Top_Heart_Full', g, 'fit dsh'), h * 0.42, h / 2, h * 1.3, h * 1.3);
-    const label = txt(g, 'plum', '', h * 0.5); label.style.left = (h * 1.05) + 'px'; label.style.right = (h * 0.95) + 'px'; label.style.top = '0'; label.style.bottom = '0';
-    const plus = onTap(box(sp('Shared/Top_Plus_Button', g, 'fit'), w - h * 0.42, h / 2, h * 0.95, h * 0.95), onPlus);
-    label.dataset.max = h * 0.5; label.dataset.room = w - h * 2;
-    if (kind === 'coin') coinLabels.push(label);
-    return { g, icon, label, plus };
+  // =====================================================================================
+  // SHARED COMPONENTS
+  // =====================================================================================
+  const coinValues = [];
+  // resource pill: cream wallet, icon left, live value middle, green plus right; the whole pill is the action
+  function pill(parent, rect, anchor, kind, L, onTap) {
+    const root = K.place(K.mk('u', parent), rect, anchor); K.skin(root, 'pill.cream');
+    const icon = K.art(root, L.icon, kind === 'coin' ? 'icon.coin' : 'icon.heart');
+    const value = tx(root, L.value, '', L.size, NAVY);   // same navy as every other HUD label
+    K.art(root, L.plus, 'button.plus');
+    K.tap(root, onTap);
+    if (kind === 'coin') coinValues.push(value);
+    return { root, icon, value };
   }
-  function refreshCoins() {
-    const v = String(save.coins);
-    for (const l of coinLabels) { l.textContent = v; l.style.fontSize = Math.min(+l.dataset.max, +l.dataset.room / (v.length * 0.68)) + 'px'; }
-  }
-  function flyCoins(n, fromEl) { // little coin burst towards the visible wallet
-    const target = shop.classList.contains('on') ? S.wallet.label : game.classList.contains('on') ? G.wallet.label : H.coins.label;
-    const rr = root.getBoundingClientRect(), s = UI.scale;
-    const loc = el => { const b = el.getBoundingClientRect(); return [(b.left + b.width / 2 - rr.left) / s, (b.top + b.height / 2 - rr.top) / s]; };
-    const [x0, y0] = fromEl ? loc(fromEl) : [540, UI.refH / 2], [x1, y1] = loc(target);
-    const k = Math.min(8, 3 + Math.floor(n / 50));
-    for (let i = 0; i < k; i++) {
-      const c = mk('coinfly', root); c.style.left = (x0 - 45 + (Math.random() - 0.5) * 160) + 'px'; c.style.top = (y0 - 45 + (Math.random() - 0.5) * 120) + 'px';
-      setTimeout(() => { c.style.left = (x1 - 45) + 'px'; c.style.top = (y1 - 45) + 'px'; c.style.opacity = 0; }, 30 + i * 60);
+  function refreshCoins() { for (const v of coinValues) K.setText(v, String(save.coins)); }
+  function flyCoins(n) {
+    const target = shop.classList.contains('on') ? S.wallet.value : game.classList.contains('on') ? G.wallet.value : H.coins.value;
+    const rr = UIroot.getBoundingClientRect(), s = UI.scale;
+    const b = target.getBoundingClientRect(), x1 = (b.left + b.width / 2 - rr.left) / s, y1 = (b.top + b.height / 2 - rr.top) / s;
+    const x0 = UI.colX + 540, y0 = UI.refH / 2;
+    for (let i = 0; i < Math.min(8, 3 + Math.floor(n / 500)); i++) {
+      const c = K.mk('coinfly', UIroot); c.style.left = (x0 - 40 + (Math.random() - 0.5) * 160) + 'px'; c.style.top = (y0 - 40 + (Math.random() - 0.5) * 120) + 'px';
+      setTimeout(() => { c.style.left = (x1 - 40) + 'px'; c.style.top = (y1 - 40) + 'px'; c.style.opacity = 0; }, 30 + i * 60);
       setTimeout(() => c.remove(), 900 + i * 60);
     }
     setTimeout(() => { refreshCoins(); bump(target); Sfx.play('Sound_GetCoin'); }, 700);
   }
-
-  // bottom navigation (Home + Shop): Shop | Home | Coming Soon
-  function navBar(parent, selected) {
-    const g = box(mk('grp', parent), 540, 140, 950, 250, true);
-    const tray = sp('Navigation/Bottom_Tray_Blank', g, 'full'); tray.style.top = '70px'; tray.style.height = '180px';
-    nine(tray, 'Navigation/Bottom_Tray_Blank', 180);
-    const tab = (cx, key, icon, iw, ih, label, size) => {
-      const sel = key === selected;
-      const t = box(mk('grp', g), cx - 65, 125, 290, sel ? 270 : 236);
-      t.style.top = ''; t.style.bottom = sel ? '-5px' : '6px';
-      if (sel) sp('Navigation/Selected_Tab_Blank', t, 'full');
-      if (key === 'soon') sp('Navigation/Disabled_Tab_Blank', t, 'full');
-      box(sp(icon, t, 'fit dsh'), 145, sel ? 100 : 90, iw, ih);
-      lbl(t, label, key === 'soon' || sel ? WHITE : NAVY, 145, sel ? 214 : 190, size, 290);
-      return t;
-    };
-    const shop = tab(225, 'shop', 'Navigation/Left_Shop_Icon', 165, 136, 'Shop', 50);
-    const home = tab(540, 'home', 'Navigation/Center_Home_Icon', 170, 142, 'Home', 50);
-    const soon = tab(855, 'soon', 'Navigation/Right_Lock_Icon', 96, 120, 'Coming Soon', 33);
-    if (selected !== 'shop') onTap(shop, () => openShop({ from: 'home' }));
-    if (selected !== 'home') onTap(home, () => { closeShop(); });
-    onTap(soon, () => { soon.classList.remove('shake'); void soon.offsetWidth; soon.classList.add('shake'); toast('Coming soon!'); });
-    return g;
-  }
-
-  // ---------- popups ----------
-  const popLayer = mk('poplayer', root);
-  let popClose = null;
-  // { title | titleImg, body: Element, buttons: [{label|img|html, red, dim, fn}], close: fn|false }
-  function popup(o) {
-    popLayer.innerHTML = ''; popLayer.classList.add('on');
-    const panel = mk('ppanel pop', popLayer);
-    const rb = mk('pribbon', panel);
-    if (o.titleImg) sp(o.titleImg, rb, 'fit ti');
-    else { rb.textContent = o.title; rb.style.fontSize = Math.min(70, Math.floor(820 / Math.max(1, o.title.length))) + 'px'; }
-    popClose = o.close || null;
-    if (o.close) onTap(mk('pclose', panel), () => { hidePopup(); o.close(); });
-    if (o.body) panel.appendChild(o.body);
-    for (const b of o.buttons || []) {
-      const el = mk('pbtn' + (b.red ? ' red' : '') + (b.dim ? ' dim' : ''), panel);
-      if (b.icon) pic(b.icon, b.iconW || 90, b.iconH || 90, el);
-      if (b.img) { const i = mk('ti', el); i.style.backgroundImage = url(b.img); i.style.width = (b.imgW || 300) + 'px'; }
-      if (b.label) mk('', el, 'span').textContent = b.label;
-      onTap(el, () => b.fn(el));
+  // modal: scrim + 840 x H root centred in the safe area; body, teal ribbon + title, optional X
+  let modalNow = null;
+  function modal({ H, title, wide = false, onClose = null, closable = true }) {
+    closeModal();
+    const layer = K.mk('scr modal on', UIroot);
+    layer.col = K.mk('col', layer);
+    Object.assign(layer.style, { width: UI.refW + 'px', height: UI.refH + 'px' });
+    Object.assign(layer.col.style, { left: UI.colX + 'px', width: '1080px', height: UI.refH + 'px' });
+    const root = K.place(K.mk('u mroot', layer.col), [120, (1920 - H) / 2, 840, H], 'center');
+    K.art(root, [12, 78, 816, H - 90], 'modal.body');
+    K.art(root, wide ? [84, 8, 656, 132] : [136, 8, 568, 132], 'modal.ribbon');
+    const t = tx(root, wide ? [108, 27, 608, 82] : [158, 27, 524, 82], '', 56, WHITE); t._minf = 46 / 56; K.setText(t, title);
+    if (closable) {
+      const x = K.art(root, [728, 42, 104, 104], 'button.close');
+      K.art(x, [25, 25, 54, 54], 'glyph.close');
+      K.tap(x, () => { closeModal(); onClose && onClose(); }, { hit: 132 });
     }
-    return panel;
+    modalNow = { layer, root, onClose };
+    return root;
   }
-  function hidePopup() { popLayer.classList.remove('on'); popLayer.innerHTML = ''; popClose = null; }
-  const body = (...kids) => { const b = mk('pbody'); kids.forEach(k => k && b.appendChild(typeof k === 'string' ? Object.assign(mk(''), { textContent: k }) : k)); return b; };
-  const row = (...kids) => { const r = mk('prow'); kids.forEach(k => k && r.appendChild(typeof k === 'string' ? Object.assign(mk('', null, 'span'), { textContent: k }) : k)); return r; };
-  const small = text => Object.assign(mk('small'), { textContent: text });
-  const coinCost = n => ({ icon: 'Shared/Top_Coin_Icon', iconW: 96, iconH: 96, label: String(n) });
-
-  function spend(n, then) {
+  function closeModal() { if (modalNow) { modalNow.layer.remove(); modalNow = null; } }
+  // bare modal: dark scrim + W x H root centred in the safe area (custom popups draw their own panel)
+  function modalShell(W, H, onClose = null) {
+    closeModal();
+    const layer = K.mk('scr modal on', UIroot);
+    layer.col = K.mk('col', layer);
+    Object.assign(layer.style, { width: UI.refW + 'px', height: UI.refH + 'px' });
+    Object.assign(layer.col.style, { left: UI.colX + 'px', width: '1080px', height: UI.refH + 'px' });
+    const root = K.place(K.mk('u mroot', layer.col), [(1080 - W) / 2, (1920 - H) / 2, W, H], 'center');
+    modalNow = { layer, root, onClose };
+    return root;
+  }
+  const modalOpen = () => !!modalNow;
+  // popup action: compact face W x H centred at local x=420, top y; live label inset 20 per side; a price group is
+  // text + 48 coin + amount with 12-unit gaps. Font 42 (38 for the longer Continue group).
+  function cta(root, y, w, h, items, { skin = 'face.green', onTap, once = false, dim = false, size = 42 } = {}) {
+    const f = K.faceAt(root, 420, y, w, h, skin, 22); f.classList.add('fshadow');
+    rowItems(f, [20, 0, w - 40, h - 5], items, size, skin === 'face.cream' ? NAVY : WHITE, 12);
+    if (dim) f.classList.add('dim');
+    K.tap(f, onTap, { once });
+    return f;
+  }
+  function spend(n) {
     if (save.coins < n) { toast('Not enough coins'); return false; }
-    save.coins -= n; persist(); refreshCoins(); then && then(); return true;
+    save.coins -= n; persist(); refreshCoins(); return true;
   }
 
   // =====================================================================================
-  // HOME
+  // 01 HOME
   // =====================================================================================
-  const home = mk('scr solid', root); home.id = 'home';
+  const home = K.screen('home', 'bg.home', 10); home.classList.add('solid');
   const H = {};
-  H.lives = wallet(home, 'heart', 305, 120, 390, 104, () => openLives());
-  H.livesCount = txt(H.lives.icon, 'white tsh', '', 60); Object.assign(H.livesCount.style, { left: 0, right: 0, top: '-4%', bottom: 0 });
-  H.coins = wallet(home, 'coin', 775, 120, 390, 104, () => openShop({ from: 'home' }));
-  // Daily Challenge (left) and No Ads (right) hugging the edges
-  H.daily = onTap(box(mk('grp', home), 170, 330, 230, 250), () => playDaily());
-  box(sp('Home/Left_Daily_Challenge_Icon', H.daily, 'fit dsh'), 115, 85, 150, 170);
-  const dl = blank('Home/Left_Daily_Label_Blank', H.daily, '', 115, 205, 236, 96);
-  const dlt = txt(dl, 'navy', '', 30); dlt.style.inset = '0'; dlt.style.whiteSpace = 'normal'; dlt.style.textAlign = 'center'; dlt.style.lineHeight = '1.1'; dlt.innerHTML = 'Daily<br>Challenge';
-  H.dailyCheck = mk('check', H.daily); H.dailyCheck.textContent = '✓'; Object.assign(H.dailyCheck.style, { left: '160px', top: '10px' });
-  H.noads = onTap(box(mk('grp', home), 910, 330, 230, 250), () => openShop({ from: 'home' }));
-  box(sp('Home/Right_No_Ads_TV_Icon_AD', H.noads, 'fit dsh'), 115, 85, 165, 172);
-  const nb = blank('Home/Right_No_Ads_Badge_Blank', H.noads, '', 115, 205, 226, 104);
-  const nbt = txt(nb, 'white', '', 30); nbt.style.inset = '0'; nbt.style.textAlign = 'center'; nbt.style.lineHeight = '1.1'; nbt.style.whiteSpace = 'normal'; nbt.innerHTML = 'No Ads<br>Offer';
-  H.path = mk('grp', home); Object.assign(H.path.style, { left: 0, top: 0, width: '1080px', height: '100%' });
-  H.play = onTap(blank('Shared/Bottom_Green_Button_Blank', home, 'playbtn dsh', 540, 425, 800, 215, true), () => startLevel(save.idx));
-  H.playTxt = txt(H.play, 'white tsh', '', 96); H.playTxt.style.inset = '0 0 12px 0';
-  navBar(home, 'home');
+  H.cord = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); H.cord.setAttribute('class', 'cord'); home.col.appendChild(H.cord);
+  H.cordCv = document.createElement('canvas'); H.cordCv.className = 'cord'; home.col.appendChild(H.cordCv);   // material cord (e.g. yarn)
+  addEventListener('lt-material', () => layoutHome());
+  H.nodes = K.mk('u', home.col);
+  const PILL_HOME = { icon: [12, 9, 82, 82], value: [100, 16, 200, 68], plus: [310, 14, 72, 72], size: 46 };
+  H.lives = pill(home.col, K.rectOf('home.lives'), 'top', 'heart', PILL_HOME, () => openLives());
+  H.livesN = tx(H.lives.icon, [0, -2, 82, 82], '', 44, WHITE);
+  H.coins = pill(home.col, K.rectOf('home.coins'), 'top', 'coin', PILL_HOME, () => openShop({ from: 'home' }));
+  function activity(slotName, iconKey, plateKey, caption, color, fn) {
+    const r = K.put(slotName, home.col);
+    K.art(r, K.rectOf('activity.icon'), iconKey, 'dsh');
+    K.art(r, K.rectOf('activity.plate'), plateKey);
+    const t = tx(r, K.rectOf('activity.caption'), caption, 28, color, 'multi'); t.style.lineHeight = '28px'; t.style.paddingTop = '2px';
+    K.tap(r, fn); return r;
+  }
+  H.daily = activity('home.daily', 'icon.daily', 'home.dailyPlate', 'Daily\nChallenge', NAVY, () => playDaily());
+  H.dailyCheck = K.mk('check', H.daily); Object.assign(H.dailyCheck.style, { left: '118px', top: '-6px' }); H.dailyCheck.textContent = '✓';
+  H.noAds = activity('home.noAds', 'icon.tvNoAds', 'home.noAdsPlate', 'No Ads\nOffer', WHITE, () => openShop({ from: 'home' }));
+  H.cta = K.put('home.cta', home.col, { cls: 'cshadow' });
+  H.ctaT = tx(H.cta, [20, 3, 392, 118], '', 48, WHITE);   // centred on the raised face (136 - 12 lower edge)
+  K.tap(H.cta, () => startLevel(save.idx));
+  H.cta._onLayout = () => layoutHome();
 
+  // ---------- level node: one reusable component (face skin 'node.<state>' + separate live number label) ----------
+  // standard diameter 186, current 118% (219); always centred on (cx, cy) so the cord keeps its anchor when it grows.
+  // Numeral: bold rounded white, visible digit height 38% of the diameter, optically centred on the lifted face.
+  const NODE_D = 186, NODE_CUR = 1.18, NUM_H = 0.38;
+  let digitM = null;
+  function digitMetrics() { // ratio of the visible digit height / ascent to font size for the UI font
+    if (digitM) return digitM;
+    const g = document.createElement('canvas').getContext('2d'); g.font = `700 100px ${K.M.font}`;
+    const m = g.measureText('0123456789'), m4 = g.measureText('4');
+    return (digitM = { cap: (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 100, asc: m.actualBoundingBoxAscent / 100,
+      fA: (m4.fontBoundingBoxAscent ?? 95) / 100, fD: (m4.fontBoundingBoxDescent ?? 35) / 100 });
+  }
+  function levelNode(parent, state, num, cx, cy) {
+    const d = Math.round(NODE_D * (state === 'current' ? NODE_CUR : 1)), key = 'node.' + state, S = K.M.skins[key];
+    const n = K.el(parent, [cx - d / 2, cy - d / 2, d, d], 'node nshadow ' + state);
+    K.skin(n, key); n._R = d / 2;
+    const m = digitMetrics(), size = Math.round(d * NUM_H / m.cap), L = Math.round(size * 1.4);
+    const faceCy = d / 2 - d * 0.05 * 0.5 - d * 0.01;       // optical centre of the lifted face (base shows below)
+    const top = faceCy - L / 2;                               // K.text centres the digits themselves on the box centre
+    const t = K.text(n, [0, top, d, L], String(num), size, WHITE, 'nnum');
+    t._minf = 1; t.style.textShadow = `0 ${Math.max(2, d * 0.022).toFixed(1)}px 1px ${S.numShadow || 'rgba(0,0,0,.3)'}`;
+    return n;
+  }
+  // five nodes: reference centres y=282/552/824/1096/1366 inside the band HUD bottom (128) .. CTA top (1520)
+  const NODE_Y = [282, 552, 824, 1096, 1366];
   function layoutHome() {
-    const R = UI.refH, top = 250, bottom = R - 560;
-    const N = R < 1900 ? 3 : 5; // fewer nodes on short (wide) frames
-    const gap = (bottom - top) / N, size = Math.min(270, gap * 0.84);
-    H.path.innerHTML = '';
-    const first = Math.max(0, save.idx - (N >> 1)); // bottom = oldest
-    const ys = [...Array(N).keys()].map(k => top + gap * (k + 0.5)); // ys[0] = top node
-    const pts = [150, ...ys, R - 530];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const h = pts[i + 1] - pts[i], w = Math.min(150, h * 0.55);
-      const c = box(sp('Home/Center_Golden_Cord_Segment', H.path, ''), 540, (pts[i] + pts[i + 1]) / 2, w, h + 24);
-      if (i % 2) c.style.transform = 'scaleX(-1)';
+    if (!H.nodes || !H.boxes) return;
+    const sfTop = UI.safe?.top || 0, top0 = 128 + sfTop, ctaTop = parseFloat(H.cta.style.top) || 1508;
+    const Y = y => top0 + (y - 128) * (ctaTop - top0) / (1508 - 128);
+    H.nodes.innerHTML = '';
+    const disks = []; // visible-art centre + radius of every drawn disk, map-local (= column) coords
+    for (let k = 0; k < 5; k++) {
+      const lvl = save.idx + 2 - k, cy = Y(NODE_Y[k]);
+      if (lvl < 0) continue; // real progression: nothing below level 1
+      const state = lvl === save.idx ? 'current' : lvl < save.idx ? 'done' : 'future';
+      const n = levelNode(H.nodes, state, lvl + 1, 540, cy);
+      disks.push({ x: 540, y: cy, r: n._R });
+      if (state === 'current') K.tap(n, () => startLevel(save.idx));
+      else if (state === 'done') K.tap(n, () => startLevel(lvl));
+      else K.tap(n, () => { shake(n); toast(`Finish level ${save.idx + 1} first`); });
     }
-    for (let k = 0; k < N; k++) {
-      const lvl = first + (N - 1 - k), cur = lvl === save.idx, done = lvl < save.idx;
-      const s = cur ? size * 1.16 : done ? size * 0.92 : size * 0.95;
-      const n = box(sp(cur ? 'Home/Center_Node_Current_Green' : done ? 'Home/Center_Node_Completed_Blue' : 'Home/Center_Node_Future_Gray', H.path, 'node fit dsh' + (cur ? ' cur' : '')), 540, ys[k], s, s);
-      const t = txt(n, 'white tsh', String(lvl + 1), s * (lvl + 1 >= 1000 ? 0.26 : 0.33)); t.style.inset = '0 0 4% 0';
-      if (cur) onTap(n, () => startLevel(save.idx));
-      else if (done) onTap(n, () => startLevel(lvl));
-      else onTap(n, () => { n.classList.remove('shake'); void n.offsetWidth; n.classList.add('shake'); toast(`Finish level ${save.idx + 1} first`); });
+    H.disks = disks;
+    // one continuous 18-unit gold cord: from the gap between the wallets, straight through every disk centre,
+    // bowing gently between rims (x = cx + s*A*sin^2(pi t), A = min(38, 0.42 g)), ending behind the CTA centre
+    const pts = [], sx = 540, startY = 28 + 50 + sfTop, endY = ctaTop + 62;   // 62 = centre of the raised face
+    const span = (y0, y1, sign) => {
+      const g = y1 - y0; if (g <= 0) return;
+      const A = Math.min(38, 0.42 * g), n = Math.max(8, Math.ceil(g / 6));
+      for (let i = 1; i <= n; i++) { const t = i / n; pts.push([sx + sign * A * Math.sin(Math.PI * t) ** 2, y0 + g * t]); }
+    };
+    pts.push([sx, startY]);
+    let y = startY, sign = 1;
+    for (const d of disks) {
+      span(y, d.y - d.r, sign); sign = -sign;
+      pts.push([sx, d.y - d.r], [sx, d.y], [sx, d.y + d.r]); // hidden part: straight down through the centre
+      y = d.y + d.r;
+    }
+    span(y, endY, sign);
+    const dpath = 'M' + pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L');
+    H.cord.setAttribute('width', 1080); H.cord.setAttribute('height', UI.refH);
+    // one golden-yellow round strand: slightly darker edge, body, narrow highlight lit from the upper left
+    const P = (c, wd, extra = '') => `<path d="${dpath}" fill="none" stroke="${c}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+    H.cord.innerHTML = P('#E2A40C', 18) + P('#FFC21A', 13) + P('#FFD75C', 7, 'transform="translate(-1.5 0)"') + P('#FFF0B8', 2.5, 'transform="translate(-3 0)" opacity=".95"');
+    H.cordPts = pts;
+    // non-flat material picked in the side list: the map cord uses the same strand material (golden yarn, etc.)
+    const mat = Board.material, cv = H.cordCv;
+    H.cord.style.display = mat === 'flat' ? '' : 'none'; cv.style.display = mat === 'flat' ? 'none' : '';
+    if (mat !== 'flat') {
+      const hgt = Math.ceil(UI.refH);
+      if (cv.width !== 1080 || cv.height !== hgt) { cv.width = 1080; cv.height = hgt; cv.style.width = '1080px'; cv.style.height = hgt + 'px'; }
+      const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height);
+      Board.paintPath(x, pts, { LW: 15, color: [255, 194, 26], dark: [150, 95, 0], gold: true });   // precoloured gold yarn tile
     }
   }
   function refreshHome() {
     tickLives();
-    H.livesCount.textContent = String(save.lives);
-    H.lives.label.textContent = lifeTimer();
-    H.playTxt.textContent = 'Level ' + (save.idx + 1);
+    K.setText(H.livesN, String(save.lives)); K.setText(H.lives.value, lifeTimer());
+    K.setText(H.ctaT, 'Level ' + (save.idx + 1));
     H.dailyCheck.style.display = save.dailyDone === today ? '' : 'none';
-    H.noads.style.display = save.noAds ? 'none' : '';
-    refreshCoins();
+    H.noAds.style.display = save.noAds ? 'none' : '';
+    refreshCoins(); layoutHome();
+  }
+
+  // ---------- 02 Lives popup ----------
+  let livesTick = null;
+  function openLives(onClose) {
+    tickLives();
+    const root = modal({ H: 860, title: 'Lives', onClose: () => { clearInterval(livesTick); onClose && onClose(); refreshHome(); } });
+    K.art(root, [322, 170, 196, 170], 'icon.heart');
+    const n = tx(root, [348, 201, 144, 96], '', 70, WHITE);
+    const timer = tx(root, [68, 378, 704, 66], '', 46);
+    const rule = tx(root, [74, 459, 692, 54], '', 34, BROWN);
+    let btn = null;
+    const upd = () => {
+      tickLives(); K.setText(n, String(save.lives));
+      const full = save.lives >= MAX_LIVES;
+      K.setText(timer, full ? 'Lives are full!' : 'Next life in ' + lifeTimer());
+      K.setText(rule, full ? '' : `1 life every ${REGEN_MS / 60000} min`);
+      if (btn) btn.classList.toggle('dim', full);
+      K.setText(H.livesN, String(save.lives)); K.setText(H.lives.value, lifeTimer());
+    };
+    btn = cta(root, 650, 376, 112, ['Refill', coin(), String(REFILL_COST)], { onTap: () => {
+      if (save.lives >= MAX_LIVES) return toast('Lives are full');
+      if (!spend(REFILL_COST)) return;
+      save.lives = MAX_LIVES; save.lifeAt = 0; persist(); Sfx.play('Sound_Resurrection'); upd();
+    } });
+    upd();
+    clearInterval(livesTick); livesTick = setInterval(() => modalNow && modalNow.root === root ? upd() : clearInterval(livesTick), 1000);
   }
 
   // =====================================================================================
-  // SHOP
+  // 03 / 04 SHOP
   // =====================================================================================
-  const shop = mk('scr solid', root); shop.id = 'shop'; shop.style.zIndex = 40;
-  mk('band', shop);
+  // Rebuilt to the approved demo (Screens/Shop.png): one connected storefront (fascia + attached awning), a strong
+  // Ad-Free hero card, six cards whose rows stretch with the viewport, glossy green price faces and a Shop-only tray.
+  // Every rectangle is listed in js/ui-map.js under "03/04 Shop"; every sprite binding under skins 'shop.*'.
+  const shop = K.screen('shop', 'bg.home', 40); shop.classList.add('solid');
   const S = {};
-  S.list = mk('list', shop); S.inner = mk('inner', S.list);
-  // header (drawn after the list so cards scroll under the awning)
-  blank('Shop/Top_Header_Blank', shop, 'dsh', 540, 115, 950, 170);
-  box(sp('Shop/Top_Awning', shop, ''), 540, 240, 950, 110);
-  S.wallet = wallet(shop, 'coin', 265, 110, 320, 92, () => { S.list.scrollTo({ top: 680, behavior: 'smooth' }); });
-  lbl(shop, 'SHOP', WHITE, 610, 108, 72, 300);
-  onTap(box(sp('Shared/Top_Right_Red_Close_Button_Blank', shop, 'fit'), 920, 110, 116, 116), () => closeShop());
-  box(sp('Shared/Close_X_Icon', shop, 'fit'), 920, 110, 62, 62).style.pointerEvents = 'none';
-  // premium Ad-Free card (930 x 620)
-  {
-    const c = box(sp('Shop/Center_Ad_Free_Card_Blank', S.inner, 'dsh'), 540, 340, 930, 620);
-    box(sp('Home/Right_No_Ads_TV_Icon_AD', c, 'fit'), 215, 190, 270, 280);
-    box(sp('Shop/Pack_1000_Coin_Icon', c, 'fit'), 300, 310, 215, 150);
-    const rowB = (cy, icon, label) => {
-      const r = box(sp('Shop/Center_Booster_Row_Blank', c, ''), 680, cy, 400, 155);
-      box(sp(icon, r, 'fit'), 85, 78, 80, 90);
-      lbl(r, label, WHITE, 240, 78, 46, 280);
-    };
-    rowB(140, 'Gameplay/Bottom_Left_Hint_Icon', 'Hint ×3');
-    rowB(305, 'Gameplay/Bottom_Right_Cut_Icon', 'Cut ×3');
-    lbl(c, 'Ad-Free Deal', NAVY, 240, 528, 52, 460);
-    S.dealBtn = onTap(blank('Shared/Bottom_Green_Button_Blank', c, 'dsh', 690, 528, 370, 138), () => buyDeal());
-    lbl(S.dealBtn, '$14.99', WHITE, 185, 63, 58, 370);
-    S.dealOwned = box(mk('owned', c), 690, 528, 350, 120); S.dealOwned.textContent = 'Owned';
+  K.place(K.mk('u', shop.col), [-40, 100, 1160, 130], 'top').style.background = 'linear-gradient(#2FC2C6,#46CDCD)'; // turquoise behind the scallops
+  S.view = K.put('shop.viewport', shop.col, { cls: 'list' });
+  S.content = K.mk('content', S.view);
+  S.awning = K.put('shop.awning', shop.col);                 // drawn first: its top bar sits under the fascia, scallops attached
+  S.header = K.put('shop.header', shop.col, { cls: 'dsh' });
+  S.wallet = pill(S.header, [62, 24, 300, 84], null, 'coin', { icon: [8, 5, 74, 74], value: [86, 10, 124, 64], plus: [218, 11, 62, 62], size: 42 },
+    () => S.view.scrollTo({ top: COINS_Y, behavior: 'smooth' }));
+  tx(S.header, [390, 16, 372, 96], 'SHOP', 66, WHITE);
+  { const x = K.art(S.header, [990, 18, 96, 96], 'button.close'); K.art(x, [22, 22, 52, 52], 'glyph.close'); K.tap(x, () => closeShop(), { hit: 132 }); }
+  // rows stretch with the viewport: rowH = clamp((V - 694) / 3, 410, 530); 694 = GRID_Y (20 + 558 banner + 24) + 2*22 + 48
+  const BANNER_Y = 20, BANNER_H = 1020 * 376 / 687, GRID_Y = Math.round(BANNER_Y + BANNER_H + 24), COINS_Y = GRID_Y - 4;
+  function buildShopContent() {
+    if (!S.packBoxes) return;
+    const V = parseFloat(S.view.style.height) || 1540, rowH = Math.max(410, Math.min(530, (V - GRID_Y - 92) / 3));
+    if (S.builtFor === Math.round(rowH) + ':' + save.noAds) return;
+    S.builtFor = Math.round(rowH) + ':' + save.noAds;
+    const keep = S.view.scrollTop;
+    S.content.innerHTML = '';
+    S.content.style.height = (GRID_Y + 92 + 3 * rowH) + 'px';
+    K.el(S.content, [-40, 0, 1160, 260]).style.background = 'linear-gradient(#46CDCD,#5ED3D0)'; // turquoise behind the top of the offer
+    // ---- Ad-Free Deal banner: PNG layers from assets/art/AdFree/01_Shop_Banner (687 x 376 canvas, one uniform scale) ----
+    S.deal = adfBanner(S.content, [30, BANNER_Y, 1020]);
+    // ---- six coin packs: 30 side margins, 20 column gap, 500-wide cards, 22 row gaps ----
+    PACKS.forEach((p, i) => {
+      const y = GRID_Y + (i >> 1) * (rowH + 22);
+      const card = K.art(S.content, [i % 2 ? 550 : 30, y, 500, rowH], 'shop.card', 'dsh');
+      // illustration: area starts 6% down, 42% of the card high, max 58% wide; scaled by the art's opaque bounds
+      const b = S.packBoxes[p.n], aw = 290, ah = rowH * 0.42, at = rowH * 0.06;
+      const bw = (b.x1 - b.x0) * b.nw, bh = (b.y1 - b.y0) * b.nh, k = Math.min(aw / bw, ah / bh);
+      const w = b.nw * k, h = b.nh * k;
+      K.art(card, [250 - ((b.x0 + b.x1) / 2) * w, at + ah / 2 - ((b.y0 + b.y1) / 2) * h, w, h], 'pack.' + p.n);
+      tx(card, [0, rowH * 0.58 - 30, 500, 60], String(p.n), 52, NAVY);
+      const f = K.art(card, [98, rowH - 26 - 94, 304, 94], 'shop.priceFace');
+      tx(f, [20, 4, 264, 82], p.price, 46, WHITE);   // digits on the raised face, a touch below its geometric top half
+      K.tap(f, () => buyPack(p), { hit: 132 });
+    });
+    S.view.scrollTop = keep;
   }
-  // coin packs, 2 columns x 3 rows (445 x 445 cards)
-  PACKS.forEach(([n, price, icon], i) => {
-    const cx = i % 2 ? 780 : 300, cy = 902 + Math.floor(i / 2) * 475;
-    const c = box(sp('Shop/Center_Coin_Card_Blank', S.inner, 'dsh'), cx, cy, 445, 445);
-    box(sp('Shop/' + icon, c, 'fit'), 222, 128, 210, 175);
-    lbl(c, String(n), NAVY, 222, 262, 60, 440);
-    const b = onTap(blank('Shared/Bottom_Green_Button_Blank', c, '', 222, 362, 345, 118), () => buyPack(n, price, icon, b));
-    lbl(b, price, WHITE, 172, 57, 54, 345);
-  });
-  S.inner.style.height = (902 + 2 * 475 + 222 + 60) + 'px';
-  S.nav = navBar(shop, 'shop');
+  S.view._onLayout = () => {
+    if (S.noNav) S.view.style.height = (UI.refH - parseFloat(S.view.style.top) - (UI.safe?.bottom || 0)) + 'px';
+    buildShopContent();
+  };
   let shopCtx = null;
-  function layoutShop() { S.list.style.height = (UI.refH - 300 - (S.nav.style.display === 'none' ? 0 : 270)) + 'px'; }
-  function refreshShop() {
-    S.dealBtn.style.display = save.noAds ? 'none' : '';
-    S.dealOwned.style.display = save.noAds ? '' : 'none';
-    refreshCoins();
-  }
-  // from: 'home' (with navigation) | 'game' (overlay, no navigation; close returns to the level)
+  function refreshShop() { buildShopContent(); S.deal && S.deal.setOwned(save.noAds); refreshCoins(); }
+  // from: 'home' (with navigation) | 'game' (overlay without navigation; closing returns to the same board)
   function openShop(ctx) {
-    shopCtx = ctx;
-    hidePopup();
-    S.nav.style.display = ctx.from === 'game' ? 'none' : '';
-    if (ctx.from === 'game') freeze(true);
-    layoutShop(); refreshShop();
-    shop.classList.add('on');
-    S.list.scrollTop = ctx.scroll || 0; // after showing: scrollTop is ignored while display:none
+    shopCtx = ctx; closeModal();
+    S.noNav = ctx.from === 'game';
+    if (history.state?.lt !== 'shop') history.pushState({ lt: 'shop' }, '');   // device/browser back closes the shop
+    if (S.noNav) freeze(true);
+    K.relayout(); refreshShop();
+    shop.classList.add('on'); syncNav();
+    S.view.scrollTop = ctx.scroll || 0;
   }
   function closeShop() {
     if (!shop.classList.contains('on')) return;
-    shop.classList.remove('on');
+    shop.classList.remove('on'); syncNav();
+    if (history.state?.lt === 'shop') history.back();                       // keep the history in step (popstate then finds it closed)
     const ctx = shopCtx; shopCtx = null;
-    if (ctx && ctx.from === 'game') { freeze(false); ctx.onClose && ctx.onClose(); }
-    else refreshHome();
+    if (ctx && ctx.from === 'game') { freeze(false); ctx.onClose && ctx.onClose(); } else refreshHome();
   }
-  function buyPack(n, price, icon, btn) {
-    popup({
-      title: 'Coins', close: () => { },
-      body: body(pic('Shop/' + icon, 300, 240), row(pic('Shared/Top_Coin_Icon', 70, 70), String(n) + ' coins'), small('Demo build: no real payment')),
-      buttons: [{ label: price, fn: () => { hidePopup(); save.coins += n; persist(); flyCoins(n, btn); } }],
+  // ---------- bottom navigation: ONE shared component for Home and Shop, driven by the displayed route ----------
+  // Row = interactive 164 units, y=0 at the visible top of the ivory tray; three equal columns x = W*i/3 .. W*(i+1)/3 (360 each
+  // on the 1080 reference, shared edges rounded the same way by the uniform #ui transform). The selected face fills its column
+  // edge to edge from y=-30 to the row bottom (360 x 194, 26-unit upper corners) as an unclipped overlay above the tray and the
+  // list; icon + label lift 22 together and the label turns white. Safe-area padding sits below the row, separate.
+  const navL = K.screen('nav', null, 45);
+  const N = { cur: null, slots: {} };
+  N.row = K.put('nav.row', navL.col, { cls: 'navrow' });
+  N.tray = K.put('nav.tray', N.row);
+  N.row._onLayout = () => { const h = 211 + (UI.safe?.bottom || 0); if (N.tray._h !== h) { K.at(N.tray, [-40, -7, 1160, h]); K.skin(N.tray, 'nav.tray'); } };
+  [['shop', 'icon.navShop', 'Shop'], ['home', 'icon.navHome', 'Home'], ['soon', 'icon.navLock', 'Coming Soon']].forEach(([key, icon, label], i) => {
+    const x0 = Math.round(1080 * i / 3), x1 = Math.round(1080 * (i + 1) / 3), w = x1 - x0;
+    const slot = K.el(N.row, [x0, 0, w, 164], 'navslot');
+    if (key === 'soon') {                                      // grey, locked, disabled: no input at all
+      const f = K.el(slot, [0, 0, w, 164], 'nsoon');         // grey covers the full column, level with the bar
+      K.skin(K.el(f, [0, 0, w, 164]), 'nav.disabledFull');
+      K.art(f, [(w - 90) / 2, 22, 90, 76], icon, 'dsh');
+      tx(f, [8, 100, w - 16, 44], label, 30, WHITE);
+      return;
+    }
+    const face = K.el(slot, [0, -30, w, 194], 'nface');      // matching rounded teal base under the art (art corners/bevel stay inside)
+    K.skin(K.el(face, [0, 0, w, 194]), 'nav.selected');
+    const body = K.el(slot, [0, 0, w, 164], 'nbody');         // icon + label move together
+    K.art(body, [(w - 90) / 2, 22, 90, 76], icon, 'dsh');
+    const t = tx(body, [8, 100, w - 16, 44], label, 36, NAVY); t.classList.add('nlabel');
+    const hit = K.el(slot, [0, -30, w, 194], 'hitx');        // full column incl. the raised part, never wider than its column
+    hit.style.display = 'none';
+    K.tap(slot, () => {
+      if (N.cur === key) return;                               // pressing the selected tab keeps its resting look
+      if (key === 'shop') openShop({ from: 'home' }); else closeShop();
     });
+    N.slots[key] = { slot, hit, t };
+  });
+  // final state always comes from what is displayed (load, tap, release, back navigation)
+  function syncNav() {
+    const route = shop.classList.contains('on') ? (S.noNav ? null : 'shop') : home.classList.contains('on') ? 'home' : null;
+    const wasHidden = !N.cur;
+    navL.classList.toggle('on', !!route);
+    if (route === N.cur) return;
+    navL.classList.toggle('noanim', wasHidden);               // appearing from hidden: no slide, just the right state
+    for (const [k, o] of Object.entries(N.slots)) {
+      const on = k === route;
+      o.slot.classList.toggle('sel', on); o.hit.style.display = on ? '' : 'none';
+      o.t.style.color = on ? WHITE : NAVY; o.t.classList.toggle('tsh', on);
+    }
+    N.cur = route;
+    if (wasHidden) requestAnimationFrame(() => requestAnimationFrame(() => navL.classList.remove('noanim')));
   }
+  addEventListener('popstate', () => { if (modalNow) closeModal(); if (shop.classList.contains('on')) closeShop(); syncNav(); });
+
+  // ---------- 05 coin purchase ----------
+  function buyPack(p) {
+    const root = modal({ H: 840, title: 'Coins' });
+    K.art(root, [278, 178, 284, 200], 'pack.' + p.n);
+    rowItems(root, [80, 398, 680, 70], [coin(52), `${p.n} coins`], 46);
+    tx(root, [54, 496, 732, 60], 'Demo build: no real payment', 34, BROWN);
+    cta(root, 638, 296, 112, [p.price], { once: true, onTap: () => { closeModal(); save.coins += p.n; persist(); flyCoins(p.n); } });
+  }
+  // ---------- 06 Ad-Free Deal: banner + purchase popup, both assembled from PNG layers (assets/art/AdFree/Layout.json) ----------
+  // Each component is laid out on its own canvas (banner 687 x 376, popup 760 x 920) and given ONE uniform scale, so icons,
+  // text and buttons scale together. Layers follow layers_in_draw_order; 'fx' layers (halo, rays) never take input and the
+  // halo breathes 65% -> 100% -> 65% over 2.4 s. Value text (amounts, quantities, price) is live, bound to OFFER, and drawn in
+  // the slot of the PNG it replaces (that PNG is then not drawn), so each value appears exactly once.
+  let ADF = null;
+  const ADF_DIR = { '01_Shop_Banner': 'AdFree/01_Shop_Banner/', '02_Purchase_Popup': 'AdFree/02_Purchase_Popup/' };
+  const adfKey = (name, file) => 'adf.' + name.slice(0, 2) + '.' + file.slice(0, 2);
+  function adfRegister(layout) { // every layer becomes a replaceable UIMAP skin, e.g. 'adf.01.19' = banner price face
+    ADF = layout;
+    for (const [name, L] of Object.entries(layout.layouts))
+      for (const l of L.layers_in_draw_order)
+        K.M.skins[adfKey(name, l.file)] = { sprite: ADF_DIR[name] + l.file.replace(/\.png$/, ''), fit: l.fit === 'stretch' ? 'stretch' : 'contain' };
+  }
+  // live: { 'NN': { s, size, color, shadow } } replaces text layer NN; nest: { child: parent } draws a layer inside another
+  // (price label in its button face, X in its round button) so they press together but stay separately replaceable.
+  function assemble(parent, [x, y, W], name, live = {}, nest = {}) {
+    const L = ADF.layouts[name], [cw, ch] = L.canvas_px_at_1x, k = W / cw;
+    const box = K.el(parent, [x, y, W, ch * k], 'adf');
+    const inner = K.el(box, [0, 0, cw, ch]); inner.style.transform = `scale(${k})`; inner.style.transformOrigin = '0 0';
+    const parts = { box, inner, k };
+    for (const l of L.layers_in_draw_order) {
+      const id = l.file.slice(0, 2), host = nest[id] ? parts[nest[id]] : inner;
+      const ox = nest[id] ? host._lx : 0, oy = nest[id] ? host._ly : 0, r = [l.x - ox, l.y - oy, l.w, l.h];
+      let e;
+      if (live[id] === null) { parts[id] = null; continue; }            // merged into a neighbouring live label
+      if (live[id]) {
+        const v = live[id], rr = v.r ? [v.r[0] - ox, v.r[1] - oy, v.r[2], v.r[3]] : r;
+        e = K.text(host, rr, v.s, v.size, v.color, 'adft'); e._minf = 0.75; K.setText(e, v.s);
+        e.style.textShadow = v.shadow || 'none';
+      } else {
+        e = K.art(host, r, adfKey(name, l.file), l.role === 'fx' ? 'fx' + (/Halo/.test(l.file) ? ' halo' : '') : '');
+      }
+      e._lx = l.x; e._ly = l.y; parts[id] = e;
+    }
+    return parts;
+  }
+  // all text on the Ad-Free components is live (crisp at any scale, one consistent bold rounded face, values bound to OFFER).
+  // Each label sits in the slot of the text PNG it replaces; 'Hint' + '×3' style pairs share one label so spacing is natural.
+  const SH_VIOLET = '0 3px 0 rgba(55,10,95,.6)', SH_ORANGE = '0 3px 0 rgba(150,60,0,.55)', SH_GREEN = '0 3px 0 rgba(25,100,10,.6)', SH_TEAL = '0 3px 0 rgba(0,90,90,.55)';
+  function adfBanner(parent, rect) {
+    const P = assemble(parent, rect, '01_Shop_Banner', {
+      '11': { s: fmtN(OFFER.coins), size: 40, color: WHITE, shadow: SH_VIOLET, r: [262, 183, 150, 56] },
+      '13': { s: `Hint ×${OFFER.hints}`, size: 35, color: WHITE, shadow: SH_VIOLET, r: [512, 62, 136, 54] }, '14': null,   // centred in the tile space right of the bulb
+      '16': { s: `Cut ×${OFFER.cuts}`, size: 35, color: WHITE, shadow: SH_VIOLET, r: [520, 151, 128, 54] }, '17': null,   // centred right of the scissors
+      '18': { s: 'Ad-Free Deal', size: 46, color: WHITE, shadow: SH_ORANGE, r: [30, 260, 372, 64] },   // centred in the footer left of the button
+      '20': { s: OFFER.price, size: 44, color: WHITE, shadow: SH_GREEN, r: [431, 262, 204, 60] },
+    }, { '20': '19' });
+    const btn = P['19'];
+    K.tap(btn, () => buyDeal());
+    const owned = K.el(P.inner, [411, 251, 244, 84], 'owned'); K.text(owned, [0, 0, 244, 80], 'Owned', 44, WHITE, 'adft');
+    P.setOwned = on => { btn.style.display = on ? 'none' : ''; owned.style.display = on ? '' : 'none'; };
+    P.setOwned(save.noAds);
+    return P;
+  }
+  let dealPaid = false;  // in-flight guard: the bundle is granted once, however fast the button is tapped
   function buyDeal() {
-    popup({
-      title: 'Ad-Free Deal', close: () => { },
-      body: body(row(pic('Home/Right_No_Ads_TV_Icon_AD', 200, 206), pic('Shop/Pack_1000_Coin_Icon', 180, 126)), 'No ads forever', row(pic(BOOST.hint.icon, 60, 80), 'Hint ×3', pic(BOOST.cut.icon, 70, 76), 'Cut ×3'), small('Demo build: no real payment')),
-      buttons: [{ label: '$14.99', fn: () => {
-        hidePopup(); save.noAds = true; save.hints += 3; save.cuts += 3; persist();
-        refreshShop(); updateBoosters(); Sfx.play('Sound_Unlock'); toast('Ads removed! +3 Hint, +3 Cut');
-      } }],
-    });
+    if (save.noAds && OFFER.noAds) return;
+    const keep = S.view.scrollTop;
+    const W = 840, Hh = Math.round(920 * W / 760);          // 760 x 920 canvas at one uniform scale (840 wide like every popup)
+    const root = modalShell(W, Hh);                          // full-screen dim over the Shop
+    const NAVY_T = '#1B2A57';
+    const P = assemble(root, [0, 0, W], '02_Purchase_Popup', {
+      '03': { s: 'Ad-Free Deal', size: 62, color: WHITE, shadow: SH_TEAL, r: [172, 32, 420, 74] },
+      '09': { s: 'Removes forced ads', size: 44, color: NAVY_T, r: [120, 350, 520, 54] },
+      '10': { s: 'and banner ads.', size: 44, color: NAVY_T, r: [120, 400, 520, 54] },
+      '14': { s: `${fmtN(OFFER.coins)} coins`, size: 40, color: NAVY_T, r: [56, 596, 232, 54] }, '15': null,
+      '16': { s: `Hint ×${OFFER.hints}`, size: 40, color: NAVY_T, r: [300, 598, 168, 54] }, '17': null,
+      '18': { s: `Cut ×${OFFER.cuts}`, size: 40, color: NAVY_T, r: [500, 598, 164, 54] }, '19': null,
+      '20': { s: 'Demo build: no real payment', size: 34, color: '#7A5A45', r: [100, 666, 548, 52] },
+      '22': { s: OFFER.price, size: 64, color: WHITE, shadow: SH_GREEN, r: [240, 760, 260, 74] },
+    }, { '05': '04', '22': '21' });
+    const close = () => { closeModal(); S.view.scrollTop = keep; };   // nothing changes; the list stays where it was
+    K.tap(P['04'], close);
+    K.tap(P['21'], () => {
+      if (dealPaid) return; dealPaid = true;
+      grantDeal(); close();
+      setTimeout(() => { dealPaid = false; }, 600);
+    }, { once: true });
+    return P;
+  }
+  function grantDeal() {
+    if (save.noAds && OFFER.noAds) return;                  // already owned: never grant twice
+    save.noAds = save.noAds || OFFER.noAds; save.coins += OFFER.coins; save.hints += OFFER.hints; save.cuts += OFFER.cuts; persist();
+    refreshShop(); updateBoosters(); Sfx.play('Sound_Unlock');
+    if (OFFER.coins) flyCoins(OFFER.coins); else refreshCoins();
+    toast(`Ads removed! +${fmtN(OFFER.coins)} coins, +${OFFER.hints} Hint, +${OFFER.cuts} Cut`);
   }
 
   // =====================================================================================
-  // GAMEPLAY HUD
+  // 07 GAMEPLAY HUD
   // =====================================================================================
-  const game = mk('scr', root); game.id = 'game';
+  const stageBg = K.mk('u', document.getElementById('stage')); document.getElementById('stage').prepend(stageBg);
+  K.skin(stageBg, 'bg.game');
+  const game = K.screen('game', null, 20);
   const G = {};
-  G.wallet = wallet(game, 'coin', 225, 110, 270, 88, () => openShop({ from: 'game', scroll: 680 }));
-  const lvlPill = blank('Shared/Top_Level_Coin_Wallet_Blank', game, '', 548, 110, 310, 92);
-  G.label = txt(lvlPill, 'navy', '', 50); G.label.style.inset = '0 0 4px 0';
-  G.setting = onTap(box(sp('Gameplay/Top_Right_Settings_Button_Blank', game, 'fit dsh'), 940, 110, 104, 104), () => openSettings());
-  box(sp('Gameplay/Top_Right_Settings_Icon', G.setting, 'fit'), 52, 52, 66, 66);
-  G.hearts = [432, 540, 648].map(cx => box(sp('Gameplay/Top_Heart_Full', game, 'fit heart'), cx, 242, 92, 84));
-  blank('Gameplay/Top_Progress_Track_Blank', game, '', 540, 346, 860, 28);
-  G.prog = box(mk('progwrap', game), 540, 346, 860, 28);
-  G.fill = sp('Gameplay/Top_Progress_Fill_Orange', G.prog, ''); G.fill.style.width = '860px'; nine(G.fill, 'Gameplay/Top_Progress_Fill_Orange', 28);
-  G.banner = mk('banner', game); G.bannerTxt = mk('navy', G.banner, 'span'); G.banner.style.top = '410px';
-  function booster(cx, key, icon, iw, ih, label) {
-    const b = onTap(box(mk('grp booster', game), cx, 190, 238, 238, true), () => useBooster(key));
-    sp('Gameplay/Bottom_Booster_Button_Blank', b, 'full');
-    box(sp(icon, b, 'fit'), 119, 92, iw, ih);
-    lbl(b, label, NAVY, 119, 188, 50, 238);
-    const badge = box(sp('Gameplay/Bottom_Booster_Badge_Blank', b, 'fit'), 214, 22, 82, 82);
-    const n = txt(badge, 'white', '', 46); n.style.inset = '0 0 6% 0';
-    return { b, n };
+  G.wallet = pill(game.col, K.rectOf('game.wallet'), 'top', 'coin', { icon: [4, 7, 74, 74], value: [78, 12, 116, 64], plus: [198, 12, 64, 64], size: 42 },
+    () => openShop({ from: 'game', scroll: COINS_Y }));
+  G.level = K.put('game.level', game.col); G.levelT = tx(G.level, [16, 12, 312, 64], '', 42);   // same size, box and centre line as the wallet value
+  G.set = K.put('game.settings', game.col); K.art(G.set, [22, 22, 54, 54], 'glyph.gear'); K.tap(G.set, () => openSettings(), { hit: 132 });
+  G.hearts = [440, 540, 640].map(cx => { const h = K.place(K.mk('u heart', game.col), [cx - 40, 184, 80, 76], 'top'); K.skin(h, 'icon.heart'); return h; });
+  K.put('game.track', game.col);
+  G.clip = K.put('game.fill', game.col, { skin: null, cls: 'clip' });
+  G.fill = K.art(G.clip, [0, 0, 928, 14], 'progress.fill');
+  G.prog = 0; G.clip._onLayout = () => { G.clip.style.width = (928 * G.prog) + 'px'; };
+  G.prompt = K.put('game.cutPrompt', game.col, { cls: 'prompt' }); G.promptT = tx(G.prompt, [0, 0, 660, 70], '', 36, C.coral);
+  G.view = K.put('game.board', game.col); G.view._onLayout = () => layoutBoard();
+  function booster(slotName, key, icon, label) {
+    const root = K.put(slotName, game.col, { cls: 'fshadow' });
+    K.mk('selring', root); // 5-unit coral outline just outside the face, behind the badge
+    K.art(root, K.rectOf('booster.icon'), icon);
+    tx(root, K.rectOf('booster.label'), label, 38);
+    const badge = K.art(root, K.rectOf('booster.badge'), 'badge');
+    const n = tx(badge, [0, -2, 60, 60], '', 32, WHITE);
+    K.tap(root, () => useBooster(key));
+    return { root, n };
   }
-  G.hint = booster(389, 'hint', 'Gameplay/Bottom_Left_Hint_Icon', 96, 132, 'Hint');
-  G.cut = booster(670, 'cut', 'Gameplay/Bottom_Right_Cut_Icon', 126, 136, 'Cut');
+  G.hint = booster('game.hint', 'hint', 'icon.hint', 'Hint');
+  G.cut = booster('game.cut', 'cut', 'icon.cut', 'Cut');
 
+  function setProgress(p) { G.prog = p; G.clip.style.width = (928 * p) + 'px'; }
   function updateBoosters() {
-    G.hint.n.textContent = save.hints > 0 ? String(save.hints) : '+';
-    G.cut.n.textContent = save.cuts > 0 ? String(save.cuts) : '+';
-    G.cut.b.classList.toggle('active', Board.cutMode);
+    K.setText(G.hint.n, save.hints > 0 ? String(save.hints) : '+');
+    K.setText(G.cut.n, save.cuts > 0 ? String(save.cuts) : '+');
+    G.cut.root.classList.toggle('active', Board.cutMode);
+    if (Board.cutMode) showPrompt('Tap a line to cut it', C.coral, 0); else if (G.prompt._cut) hidePrompt();
   }
+  function showPrompt(text, color, ms) {
+    G.prompt._cut = !ms; K.setText(G.promptT, text); G.promptT.style.color = color || NAVY;
+    G.prompt.classList.remove('on'); void G.prompt.offsetWidth; G.prompt.classList.add('on');
+    clearTimeout(showPrompt.t); if (ms) showPrompt.t = setTimeout(hidePrompt, ms);
+  }
+  function hidePrompt() { G.prompt.classList.remove('on'); G.prompt._cut = false; }
   function setHearts(n, lost) {
     G.hearts.forEach((h, i) => {
-      const was = h.dataset.on !== '0', on = i < n;
-      h.dataset.on = on ? '1' : '0';
-      h.style.backgroundImage = url(on ? 'Gameplay/Top_Heart_Full' : 'Gameplay/Top_Heart_Empty');
+      const was = h._on !== false, on = i < n; h._on = on;
+      if (h._skin !== (on ? 'icon.heart' : 'icon.heartEmpty')) K.skin(h, on ? 'icon.heart' : 'icon.heartEmpty');
       if (lost && was && !on) { h.classList.remove('lost'); void h.offsetWidth; h.classList.add('lost'); }
     });
-  }
-  function banner(text, ms = 1600, color) {
-    G.bannerTxt.textContent = text; G.bannerTxt.style.color = color || '';
-    G.banner.classList.remove('on'); void G.banner.offsetWidth; G.banner.classList.add('on');
-    clearTimeout(banner.t); banner.t = setTimeout(() => G.banner.classList.remove('on'), ms);
   }
   function useBooster(key) {
     if (!cur || cur.ended) return;
@@ -389,29 +569,78 @@
     if (stock <= 0) return buyBooster(key);
     if (Board.frozen) return;
     if (key === 'hint') {
-      if (Board.cutMode) { Board.cutMode = false; updateBoosters(); }
-      if (Board.showHint()) { save.hints--; persist(); updateBoosters(); }
+      if (Board.cutMode) Board.cutMode = false;
+      if (Board.showHint()) { save.hints--; persist(); }
       else toast('No free move - try Cut!');
-    } else {
-      Board.cutMode = !Board.cutMode; updateBoosters();
-      if (Board.cutMode) banner('Tap a line to cut it', 2200, '#d8432f');
-      else G.banner.classList.remove('on');
-    }
+    } else Board.cutMode = !Board.cutMode;
+    updateBoosters();
   }
+
+  // ---------- 08 Settings ----------
+  // Blue Settings popup. Reference: 336 x 432 px at a 360 px phone = 1008 x 1296 design units (x3); everything below is in
+  // design units on that root and scales uniformly with the canvas. Layers stay separate: panel rim/face, plaque rim/face,
+  // title text, round X + glyph, tile faces, icons, OFF slash, ADS row, switch track/knob/label, button faces, icon, label.
+  function openSettings() {
+    if (!cur || cur.ended) return;
+    freeze(true);
+    const resume = () => freeze(false);
+    const root = modalShell(1008, 1296, resume);
+    K.art(root, [0, 60, 1008, 1236], 'set.panelRim');                       // thick ivory outer rim
+    K.art(root, [20, 80, 968, 1196], 'set.panelFace');                      // saturated blue face, darker inner edge
+    K.art(root, [132, 0, 744, 186], 'set.plaqueRim');                        // raised royal-blue plaque 248 x 62 px
+    K.art(root, [146, 12, 716, 162], 'set.plaqueFace');
+    const title = tx(root, [146, 8, 716, 150], 'Setting', 86, WHITE); title.style.textShadow = '0 6px 0 #0B2A72';
+    const x = K.art(root, [906, 36, 120, 120], 'button.close');             // red X 40 x 40 px at the upper-right corner
+    K.art(x, [29, 29, 62, 62], 'glyph.close');
+    K.tap(x, () => { closeModal(); resume(); }, { hit: 150 });
+    x.setAttribute('aria-label', 'Close');
+    // Music / Sound / Vibration: 74 px tiles (222), 20 px gaps (60), icons 42 px (126); ON green, OFF coral + slash
+    [[111, 'music', 'icon.music', 'Music'], [393, 'sound', 'icon.sound', 'Sound'], [675, 'vibe', 'icon.vibe', 'Vibration']].forEach(([tx0, k, icon, name]) => {
+      const tile = K.el(root, [tx0, 246, 222, 222], 'fshadow'); tile._r = 44;
+      K.art(tile, [48, 40, 126, 126], icon);
+      const slash = K.art(tile, [36, 28, 150, 150], 'tile.slash');
+      const show = () => {
+        K.skin(tile, Sfx.S[k] ? 'set.green' : 'set.coral'); slash.style.display = Sfx.S[k] ? 'none' : '';
+        tile.setAttribute('aria-label', `${name} ${Sfx.S[k] ? 'on' : 'off'}`);
+      };
+      show();
+      K.tap(tile, () => { Sfx.S[k] = !Sfx.S[k]; Sfx.apply(); show(); if (k === 'music') Sfx.bgm(Sfx.S.music); if (k === 'vibe' && Sfx.S.vibe) Sfx.vibrate(40); });
+    });
+    // ADS row: cream-and-gold inset 276 x 64 px (828 x 192); TV, label, switch centred vertically
+    const row = K.art(root, [90, 534, 828, 192], 'row.ads');
+    K.art(row, [34, 31, 130, 130], 'icon.tvNoAds');
+    const al = tx(row, [186, 0, 260, 192], 'ADS', 62, '#8A4A0A'); al.style.textAlign = 'left';
+    const on = !save.noAds, tog = K.art(row, [548, 50, 240, 92], on ? 'toggle.on' : 'toggle.off');
+    K.art(tog, [on ? 154 : 10, 10, 72, 72], 'toggle.knob');
+    tx(tog, on ? [14, 0, 136, 88] : [90, 0, 136, 88], on ? 'On' : 'Off', 44, on ? '#146600' : WHITE);
+    K.tap(row, () => { if (save.noAds) toast('Ads are already removed'); else openShop({ from: 'game', onClose: openSettings }); });
+    // Restart / Quit: same 242 x 62 px (726 x 186), aligned edges, 12 px gap (36)
+    const rs = K.art(root, [141, 786, 726, 186], 'set.green', 'fshadow'); rs._r = 52; K.skin(rs, 'set.green');
+    K.art(rs, [(726 - 120) / 2, (186 - 16 - 120) / 2, 120, 120], 'icon.restart');
+    rs.setAttribute('aria-label', 'Restart'); rs.setAttribute('role', 'button');
+    K.tap(rs, () => { closeModal(); restartCur(); });
+    const qt = K.art(root, [141, 1008, 726, 186], 'set.coral', 'fshadow'); qt._r = 52; K.skin(qt, 'set.coral');
+    const ql = tx(qt, [24, 0, 678, 170], 'Quit', 72, WHITE); ql.style.textShadow = '0 5px 0 rgba(120,20,15,.45)';
+    qt.setAttribute('role', 'button');
+    K.tap(qt, () => goHome());
+  }
+
+  // ---------- 10 Buy booster ----------
   function buyBooster(key) {
     const B = BOOST[key];
     freeze(true);
-    popup({
-      title: B.name, close: () => freeze(false),
-      body: body(pic(B.icon, 200, 220), `Get ${B.n} ${B.name}s`, row(pic('Shared/Top_Coin_Icon', 60, 60), `You have ${save.coins}`)),
-      buttons: [coinCost(B.cost), { label: 'Shop', red: true }].map((b, i) => Object.assign(b, {
-        fn: i === 0 ? () => {
-          if (!spend(B.cost)) return;
-          if (key === 'hint') save.hints += B.n; else save.cuts += B.n;
-          persist(); hidePopup(); freeze(false); updateBoosters(); Sfx.play('Sound_Unlock');
-        } : () => openShop({ from: 'game', scroll: 680 }),
-      })),
-    });
+    const root = modal({ H: 1040, title: B.name, onClose: () => freeze(false) });
+    K.art(root, [328, 166, 184, 168], B.skin);
+    tx(root, [62, 350, 716, 62], `Get ${B.n} ${B.name}s`, 46);
+    const d = tx(root, [68, 422, 704, 92], B.desc, 34, BROWN, 'multi'); d.style.lineHeight = '46px';
+    const poor = save.coins < B.cost;
+    rowItems(root, [76, 536, 688, 62], [coin(48), poor ? `You have ${save.coins} (need ${B.cost})` : `You have ${save.coins}`], 40, poor ? C.coral : NAVY);
+    cta(root, 656, 336, 112, ['Buy', coin(), String(B.cost)], { dim: poor, once: !poor, onTap: () => {
+      if (!spend(B.cost)) return;
+      if (key === 'hint') save.hints += B.n; else save.cuts += B.n;
+      persist(); closeModal(); freeze(false); updateBoosters(); Sfx.play('Sound_Unlock');
+    } });
+    cta(root, 822, 296, 104, ['Shop'], { skin: 'face.cream', onTap: () => openShop({ from: 'game', scroll: COINS_Y, onClose: () => buyBooster(key) }) });
   }
 
   // =====================================================================================
@@ -421,9 +650,9 @@
   const freeze = on => {
     if (!cur) return;
     if (on) Board.frozen = true;
-    else if (!cur.ended && Board.hearts > 0 && !popLayer.classList.contains('on') && !shop.classList.contains('on')) Board.frozen = false;
+    else if (!cur.ended && Board.hearts > 0 && !modalOpen() && !shop.classList.contains('on')) Board.frozen = false;
   };
-  function show(scr) { for (const s of [home, game]) s.classList.toggle('on', s === scr); }
+  function show(scr) { for (const s of [home, game]) s.classList.toggle('on', s === scr); syncNav(); }
 
   // kind: 'main' (progress index), 'replay' (finished level), 'daily'
   async function startLevel(idx, kind = idx === save.idx ? 'main' : 'replay', opts = {}) {
@@ -434,172 +663,97 @@
     let L;
     try { L = await fetch('data/levels/' + name + '.json').then(r => r.json()); }
     catch (e) { if (kind === 'daily') { toast('Daily level missing'); return; } throw e; }
-    hidePopup(); closeShop();
-    cur = { name, L, diff: diffOf(name), idx, kind, ended: false };
+    closeModal(); closeShop();
+    cur = { name, L, diff: diffOf(name), idx, kind, ended: false, lifeLost: false };
     show(game);
     const d = cur.diff;
-    G.label.textContent = kind === 'daily' ? 'DAILY' : 'LEVEL ' + (idx + 1);
-    G.label.style.color = d ? DIFF[d][1] : '';
-    setHearts(3);
-    G.fill.parentElement.style.width = '0px';
+    K.setText(G.levelT, kind === 'daily' ? 'DAILY' : 'LEVEL ' + (idx + 1));
+    G.levelT.style.color = d ? DIFF[d][1] : NAVY;
+    setHearts(3); setProgress(0); hidePrompt();
     layoutBoard();
     Board.load(L, { hearts: 3 });
     updateBoosters();
     Sfx.play('Sound_level');
     if (L.tut) {
       const msg = { 1: 'Tap a ball to roll it away', 2: 'Ball collisions cost a heart', 3: 'Pinch to zoom' }[L.tut.type];
-      if (msg) banner(msg, 2600);
-    } else if (d) banner(DIFF[d][0] + ' level!', 1600, DIFF[d][1]);
+      if (msg) showPrompt(msg, NAVY, 2600);
+    } else if (d) showPrompt(DIFF[d][0] + ' level!', DIFF[d][1], 1600);
   }
   const playDaily = () => startLevel(-1, 'daily');
   const restartCur = () => startLevel(cur.idx, cur.kind, { restart: true });
-  function layoutStage() { // 9-slice the cream frame behind the board (screen px)
-    const st = document.getElementById('stage'), k = UI.appW / 286;
-    st.style.setProperty('--bv', 60 * k + 'px'); st.style.setProperty('--bh', 50 * k + 'px');
-  }
+  // board viewport (72,432,936,1100) in screen px; 28 inner padding + the largest endpoint radius (27)
   function layoutBoard() {
-    const s = UI.scale;
+    const s = UI.scale, v = G.view;
+    stageBg.style.cssText = `left:0;top:0;width:${UI.appW}px;height:${UI.appH}px`;
     Board.resize();
-    Board.setViewInsets(400 * s, 330 * s);
+    Board.setViewport((UI.colX + 72) * s, parseFloat(v.style.top) * s, 936 * s, parseFloat(v.style.height) * s, (28 + 27) * s);
   }
-  function goHome() {
-    cur = null; hidePopup(); closeShop(); Board.clear(); show(home); refreshHome(); layoutHome();
-  }
-  UI.onResize = () => {
-    if (cur && game.classList.contains('on')) layoutBoard(); else Board.resize();
-    layoutHome(); layoutShop(); layoutStage();
-  };
+  function goHome() { cur = null; closeModal(); closeShop(); Board.clear(); show(home); refreshHome(); }
+  UI.onResize = () => { K.layoutScreens(); layoutBoard(); layoutHome(); };
 
-  Board.ev.onProgress = (n, tot) => { G.prog.style.width = (860 * (tot ? n / tot : 0)) + 'px'; };
+  Board.ev.onProgress = (n, tot) => setProgress(tot ? n / tot : 0);
   Board.ev.onHit = (t, h) => setHearts(h, true);
-  Board.ev.onCut = () => { Board.cutMode = false; save.cuts = Math.max(0, save.cuts - 1); persist(); updateBoosters(); G.banner.classList.remove('on'); };
+  Board.ev.onCut = () => { Board.cutMode = false; save.cuts = Math.max(0, save.cuts - 1); persist(); updateBoosters(); }; // stock drops only after a successful cut
   Board.ev.onHeartsOut = () => setTimeout(openRevive, 350);
   Board.ev.onWin = s => onWin(s);
 
-  // ---------- win ----------
+  // ---------- 13 Level complete ----------
   function onWin(s) {
-    cur.ended = true;
+    cur.ended = true; Board.cutMode = false; updateBoosters();
     let reward = 0;
     if (cur.kind === 'main') { save.idx = cur.idx + 1; reward = WIN_REWARD[cur.diff || 0]; }
     if (cur.kind === 'daily' && save.dailyDone !== today) { save.dailyDone = today; reward = DAILY_REWARD; }
     save.today++; save.coins += reward; persist();
-    Sfx.play('Sound_GameWin');
-    const hearts = mk('prow');
-    for (let i = 0; i < 3; i++) { const h = pic(i < s.heartsLeft ? 'Gameplay/Top_Heart_Full' : 'Gameplay/Top_Heart_Empty', 130, 118, hearts); h.classList.add('pop'); h.style.animationDelay = (0.25 + i * 0.2) + 's'; h.style.animationFillMode = 'both'; }
-    const title = s.hits === 0 ? 'Perfect!' : s.heartsLeft === 1 ? 'Close call!' : 'Well done!';
+    setProgress(1); Sfx.play('Sound_GameWin');
+    const root = modal({ H: 1020, title: cur.kind === 'daily' ? 'Daily Complete!' : `Level ${cur.idx + 1} Complete!`, wide: true, closable: false });
+    [280, 420, 560].forEach((x, i) => { const h = K.art(root, [x - 50, 186, 100, 92], i < s.heartsLeft ? 'icon.heart' : 'icon.heartEmpty', 'pop'); h.style.animationDelay = (0.2 + i * 0.18) + 's'; h.style.animationFillMode = 'both'; });
+    tx(root, [64, 316, 712, 72], s.hits === 0 ? 'Perfect!' : s.heartsLeft === 1 ? 'Close call!' : 'Well done!', 50);
     const m = Math.floor(s.time / 60), sec = Math.floor(s.time % 60);
-    const b = body(hearts, title, small(`Time ${m}:${String(sec).padStart(2, '0')}  ·  ${s.tapes} lines`),
-      reward ? row(pic('Shared/Top_Coin_Icon', 90, 90), '+' + reward) : null);
-    Board.clear();
-    const next = cur.kind === 'main' || cur.kind === 'replay';
-    popup({
-      title: cur.kind === 'daily' ? 'Daily Done!' : 'Level ' + (cur.idx + 1),
-      body: b,
-      buttons: [
-        next ? { label: 'Next Level', fn: () => startLevel(save.idx) } : { label: 'Home', fn: () => goHome() },
-        next ? { label: 'Home', red: true, fn: () => goHome() } : null,
-      ].filter(Boolean),
-    });
-    if (reward) setTimeout(() => refreshCoins(), 600);
+    tx(root, [46, 408, 748, 60], `Time ${m}:${String(sec).padStart(2, '0')} · ${s.tapes} lines`, 36, BROWN);
+    if (reward) rowItems(root, [174, 500, 492, 82], [coin(66), '+' + reward], 56);
+    const next = cur.kind !== 'daily';
+    cta(root, 646, 360, 112, [next ? 'Next Level' : 'Home'], { once: true, onTap: () => next ? startLevel(save.idx) : goHome() });
+    if (next) cta(root, 812, 296, 104, ['Home'], { skin: 'face.cream', once: true, onTap: () => goHome() });
+    Board.clear(); refreshCoins();
   }
-
-  // ---------- out of hearts -> continue / give up ----------
+  // ---------- 11 Out of hearts ----------
   function openRevive() {
-    if (!cur) return;
-    const p = Board.progress();
-    Sfx.play('Sound_GameFail');
-    popup({
-      title: 'Out of Hearts',
-      body: body(row(pic('Gameplay/Top_Heart_Empty', 110, 100), pic('Gameplay/Top_Heart_Empty', 110, 100), pic('Gameplay/Top_Heart_Empty', 110, 100)),
-        p >= 0.5 ? `You're ${Math.round(p * 100)}% done!` : 'Keep going?', small('Continue with 3 hearts')),
-      buttons: [
-        Object.assign(coinCost(REVIVE_COST), { fn: () => {
-          if (save.coins < REVIVE_COST) { toast('Not enough coins'); return openShop({ from: 'game', scroll: 680, onClose: () => { if (cur && Board.hearts <= 0) openRevive(); } }); }
-          spend(REVIVE_COST); hidePopup(); Sfx.play('Sound_Resurrection'); Board.refill(3); setHearts(3);
-        } }),
-        { label: 'Give Up', red: true, fn: () => { loseLife(); openFail(); } },
-      ],
-    });
-  }
-  function openFail() {
-    cur.ended = true;
-    Sfx.play('Sound_Boo');
-    const p = Board.progress();
-    popup({
-      title: 'Level Failed',
-      body: body(row(pic('Gameplay/Top_Heart_Full', 130, 118), '-1'), `Lives left: ${save.lives}`, small(`Progress ${Math.round(p * 100)}%`)),
-      buttons: [
-        { label: save.lives > 0 ? 'Retry' : 'Get Lives', fn: () => { if (save.lives > 0) restartCur(); else openLives(() => goHome()); } },
-        { label: 'Home', red: true, fn: () => goHome() },
-      ],
-    });
-  }
-
-  // ---------- lives popup (home "+" or no lives left) ----------
-  let livesTick = null;
-  function openLives(onClose) {
-    tickLives();
-    const heart = pic('Gameplay/Top_Heart_Full', 230, 210); heart.style.position = 'relative';
-    const n = txt(heart, 'white tsh', String(save.lives), 100); n.style.inset = '0 0 8% 0';
-    const info = mk(''); const sm = small('');
-    const upd = () => {
-      tickLives(); n.textContent = String(save.lives);
-      info.textContent = save.lives >= MAX_LIVES ? 'Lives are full!' : 'Next life in ' + lifeTimer();
-      sm.textContent = save.lives >= MAX_LIVES ? '' : `1 life every ${REGEN_MS / 60000} min`;
-    };
-    upd();
-    popup({
-      title: 'Lives', close: () => { clearInterval(livesTick); onClose && onClose(); refreshHome(); },
-      body: body(heart, info, sm),
-      buttons: [Object.assign(coinCost(REFILL_COST), { label: `Refill  ${REFILL_COST}`, dim: save.lives >= MAX_LIVES, fn: () => {
-        if (save.lives >= MAX_LIVES) return toast('Lives are full');
-        if (!spend(REFILL_COST)) return;
-        save.lives = MAX_LIVES; save.lifeAt = 0; persist(); Sfx.play('Sound_Resurrection');
-        clearInterval(livesTick); hidePopup(); refreshHome(); onClose && onClose();
-      } })],
-    });
-    clearInterval(livesTick); livesTick = setInterval(() => popLayer.classList.contains('on') ? upd() : clearInterval(livesTick), 1000);
-  }
-
-  // ---------- settings (gear in gameplay) ----------
-  function openSettings() {
     if (!cur || cur.ended) return;
-    freeze(true);
-    const b = mk('pbody');
-    const tg = mk('toggles', b);
-    for (const [k, icon] of [['music', 'Settings/Top_Left_Music_Icon'], ['sound', 'Settings/Top_Center_Sound_Icon'], ['vibe', 'Settings/Top_Right_Vibration_Icon']]) {
-      const t = mk('tog' + (Sfx.S[k] ? '' : ' off'), tg); mk('', t, 'i').style.backgroundImage = url(icon); mk('', t, 'b');
-      onTap(t, () => {
-        Sfx.S[k] = !Sfx.S[k]; Sfx.apply(); t.classList.toggle('off', !Sfx.S[k]);
-        if (k === 'music') Sfx.bgm(Sfx.S.music);
-        if (k === 'vibe' && Sfx.S.vibe) Sfx.vibrate(40);
-      });
-    }
-    const ads = mk('adsrow', b);
-    box(sp('Home/Right_No_Ads_TV_Icon_AD', ads, 'fit'), 100, 85, 128, 132);
-    lbl(ads, 'ADS', '#93520c', 270, 85, 56, 200);
-    const tr = mk('adtrack' + (save.noAds ? ' off' : ''), ads); mk('knob', tr);
-    const ol = mk('lbl t', tr); ol.textContent = save.noAds ? 'Off' : 'On'; ol.style.color = save.noAds ? WHITE : '#146600';
-    onTap(ads, () => { if (save.noAds) toast('Ads are already removed'); else openShop({ from: 'game', onClose: openSettings }); });
-    popup({
-      title: 'Settings',
-      close: () => freeze(false),
-      body: b,
-      buttons: [
-        { icon: 'Settings/Bottom_Restart_Arrow_Icon', iconW: 86, iconH: 86, label: 'Restart', fn: () => { hidePopup(); restartCur(); } },
-        { red: true, label: 'Quit', fn: () => goHome() },
-      ],
-    });
+    Board.cutMode = false; updateBoosters(); setHearts(0);
+    Sfx.play('Sound_GameFail');
+    const root = modal({ H: 920, title: 'Out of Hearts', wide: true, closable: false });
+    [296, 420, 544].forEach(x => K.art(root, [x - 42, 192, 84, 80], 'icon.heartEmpty'));
+    tx(root, [64, 316, 712, 76], 'Keep going?', 52);
+    tx(root, [64, 408, 712, 60], `Continue with ${REVIVE_HEARTS} hearts`, 38, BROWN);
+    cta(root, 546, 416, 112, ['Continue', coin(), String(REVIVE_COST)], { size: 38, onTap: () => {
+      if (save.coins < REVIVE_COST) { toast('Not enough coins'); return openShop({ from: 'game', scroll: COINS_Y, onClose: () => { if (cur && Board.hearts <= 0) openRevive(); } }); }
+      spend(REVIVE_COST); closeModal(); Sfx.play('Sound_Resurrection'); Board.refill(REVIVE_HEARTS); setHearts(REVIVE_HEARTS);
+    } });
+    cta(root, 722, 296, 104, ['Give Up'], { skin: 'face.coral', once: true, onTap: () => { if (!cur.lifeLost) { cur.lifeLost = true; loseLife(); } openFail(); } });
+  }
+  // ---------- 12 Level failed ----------
+  function openFail() {
+    cur.ended = true; Sfx.play('Sound_Boo');
+    const p = Board.progress();
+    const root = modal({ H: 920, title: 'Level Failed', wide: true, closable: false });
+    rowItems(root, [252, 174, 336, 120], [{ skin: 'icon.heart', w: 112, h: 104 }, '−1'], 54);
+    tx(root, [68, 334, 704, 70], `Lives left: ${save.lives}`, 46);
+    tx(root, [68, 424, 704, 58], `Progress ${Math.round(p * 100)}%`, 36, BROWN);
+    cta(root, 548, 296, 112, ['Retry'], { onTap: () => { if (save.lives > 0) restartCur(); else openLives(() => goHome()); } });
+    cta(root, 722, 296, 104, ['Home'], { skin: 'face.cream', onTap: () => goHome() });
   }
 
   // ---------- boot ----------
   Board.init(document.getElementById('board'));
   Sfx.preload(['Sound_ClickTrue', 'Sound_Hit', 'Sound_ClickFalse', 'Sound_roll', 'Sound_Splash01', 'Sound_Splash02', 'Sound_Splash03', 'Sound_Splash04', 'Sound_ClickButton', 'Sound_GetCoin']);
-  setInterval(() => { if (home.classList.contains('on') && !popLayer.classList.contains('on')) { tickLives(); H.lives.label.textContent = lifeTimer(); H.livesCount.textContent = String(save.lives); } }, 1000);
-  refreshHome(); layoutHome(); layoutStage(); show(home);
+  setInterval(() => { if (home.classList.contains('on') && !modalOpen()) { tickLives(); K.setText(H.lives.value, lifeTimer()); K.setText(H.livesN, String(save.lives)); } }, 1000);
+  H.boxes = {}; for (const k of ['node.future', 'node.current', 'node.done']) H.boxes[k] = await K.artBox(k);
+  S.packBoxes = {}; for (const p of PACKS) S.packBoxes[p.n] = await K.artBox('pack.' + p.n);
+  adfRegister(await fetch('assets/art/AdFree/Layout.json').then(r => r.json()));
+  K.layoutScreens(); layoutBoard(); refreshHome(); show(home);
   setLoad(1);
   const ld = document.getElementById('loading'); ld.style.opacity = 0; setTimeout(() => ld.remove(), 450);
   addEventListener('pointerdown', () => Sfx.bgm(true), { once: true });
   if (qs.get('level') || qs.get('play')) startLevel(save.idx, 'main', { restart: true });
-  window.LT = { Board, startLevel, save, CFG, levelName, openShop, goHome, persist };
+  window.LT = { H, OFFER, grantDeal, S, N, syncNav, Board, startLevel, save, CFG, levelName, openShop, goHome, persist, openLives, openSettings, buyBooster, buyPack, buyDeal, openRevive, K, closeModal, PACKS };
 })();
