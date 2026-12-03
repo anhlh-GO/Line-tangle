@@ -17,6 +17,10 @@
   <div id="stage"><canvas id="board"></canvas><div id="hand"></div></div>
   <div id="ui"></div>
   <div id="loading"><div class="bar"><i></i></div></div>
+  <script>
+    // yarn art only when the yarn strand is picked in the dev preview (regular players always get the flat strand)
+    try { if (/[?&](dev|preview)=1\b/.test(location.search) && localStorage.getItem('lt_material') === 'yarn') document.getElementById('loading').classList.add('yarn'); } catch (e) { }
+  </script>
 </div>
 <script>
   for (const f of ['ui', 'ui-map', 'uikit', 'audio', 'board', 'main', 'matpanel']) document.write('<script src="js/' + f + '.js?v=' + BUILD + '"><\/script>');

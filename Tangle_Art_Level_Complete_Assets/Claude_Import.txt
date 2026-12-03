@@ -1,0 +1,21 @@
+TANGLE ART — LEVEL COMPLETE
+Use this asset pack in the existing Level Complete overlay. The folder PNG contains nine RGBA sprites. All coordinates below are in an unscaled 1080 × 1920 portrait canvas, origin at top-left, Y downwards. On tall phones keep the major groups at the same fractions of the safe-area height and scale sprites uniformly.
+
+FAST INTEGRATION
+1. Draw a dark scrim over the completed board, starting near 85–90% opacity. Block board and booster input while the overlay is open.
+2. Gold rays behind the title: Victory_Gold_Rays.png. Draw in a 730 × 730 rectangle centered at (540,365), alpha about 0.63. A second instance behind the coins uses 425 × 425 centered near (540,996), alpha about 0.40.
+3. Corner flags: Victory_Corner_Pennant.png is 148 × 240. Align at top y=0, 30 px from each side. Mirror X for the right side.
+4. Bunting: Victory_Side_Bunting.png is 350 × 155. Draw one from x=0, y=615 and mirror a second at x=730, y=615. Let the upper tips tuck behind the ribbon tails.
+5. Victory_Header_EN.png is a 900 × 520 ready-to-use English title INCLUDING crown, ribbon and lettering. Place its top-left at (90,135), center (540,395). Its crown is intentionally above the ribbon center.
+6. Victory_Coins.png is 252 × 174. Center the reward art at (540,995). Render the reward label as live text around (540,1220), e.g. “+20 Coins”. Use the actual value from the completed attempt. The preview uses 20 as an example.
+7. Victory_Continue_EN.png is the ready-made English button, 550 × 154. Center it at (540,1400). Give it one accessible action labeled Continue and connect it to the existing Next Level action. Complete promptly even when the entrance animation is still playing.
+8. Remove the cream popup and its old labels/actions from the visible victory layout. Preserve the existing completion state, wallet and reward transaction. An early tap or rapid double tap should grant the reward once and advance exactly one level.
+
+LOCALIZATION OR INDEPENDENT ANIMATION
+For a localized or animated title, build the header from Victory_Crown.png (320 × 226, center near 540,265) and Victory_Ribbon.png (880 × 320, center 540,490). Draw the crown behind the ribbon. Render two live lines in the broad blue face above the folded tails. At 1080 × 1920, the reference English “LEVEL” and “COMPLETE!” use baselines at y=424 and y=502, both centered at x=540. Use heavy white and warm gold lettering with a dark navy edge. Use either the assembled header or this layered version.
+For a localized button, use Victory_Continue_Button.png (550 × 154) with a live label. Use either the labeled button or the blank button with text.
+Use straight-alpha PNG import and ordinary alpha compositing. Preserve the intended pivots if your atlas packer trims transparent margins. Decorations should ignore pointer input.
+
+Preview_1080x1920.png shows the composition. It is a visual reference for the implementation. Keep buttons, dynamic rewards and gameplay state as interactive engine elements.
+
+Verify at 360 × 640 and 390 × 844 with the overlay over a completed level. Check that no title is clipped, the corner flags stay clear of the title and a 20-coin reward takes the wallet from 500 to 520 after an immediate Continue tap.

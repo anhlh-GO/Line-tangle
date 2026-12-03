@@ -15,12 +15,19 @@
   const REVIVE_COST = 100, REVIVE_HEARTS = 3, REFILL_COST = 300, DAILY_REWARD = 100;
   const WIN_REWARD = [20, 30, 40, 40]; // by difficulty
   const BOOST = {
-    hint: { n: 3, cost: 150, name: 'Hint', skin: 'icon.hint', desc: 'Lights up a ball whose path is clear\nand shows you where to tap.' },
-    cut: { n: 3, cost: 200, name: 'Cut', skin: 'icon.cut', desc: 'Tap any line on the board\nto cut it away.' },
+    hint: { n: 3, cost: 150, name: 'Hint', skin: 'icon.hint', desc: 'Shows a safe move' },
+    cut: { n: 3, cost: 200, name: 'Cut', skin: 'icon.cut', desc: 'Removes one rope you choose' },
   };
-  const PACKS = [{ n: 100, price: '$1.99' }, { n: 300, price: '$7.99' }, { n: 1000, price: '$14.99' },
-    { n: 2000, price: '$29.99' }, { n: 5000, price: '$54.99' }, { n: 10000, price: '$99.99' }];
-  const OFFER = { price: '$14.99', noAds: true, hints: 3, cuts: 3, coins: 2000 }; // Ad-Free Deal: ONE source for the Shop banner + purchase popup
+  // ONE coin catalog for the Shop cards, the purchase dialog and the award (id, quantity, demo USD price).
+  // Value audit (coins per USD): 100 -> 50.3, 300 -> 60.1 (was 37.5 at $7.99, below three 100-packs at $5.97),
+  // 1000 -> 66.7, 2000 -> 66.7, 5000 -> 90.9, 10000 -> 100.0. With a live store its localized prices are authoritative
+  // and the 300 SKU must be updated in the store catalog to keep this order.
+  const PACKS = [{ id: 'coins_100', n: 100, price: '$1.99' }, { id: 'coins_300', n: 300, price: '$4.99' }, { id: 'coins_1000', n: 1000, price: '$14.99' },
+    { id: 'coins_2000', n: 2000, price: '$29.99' }, { id: 'coins_5000', n: 5000, price: '$54.99' }, { id: 'coins_10000', n: 10000, price: '$99.99' }];
+  const usd = p => parseFloat(String(p.price).replace(/[^0-9.]/g, '')) || 0;
+  const OFFER = { id: 'adfree_bundle', price: '$14.99', noAds: true, hints: 3, cuts: 3, coins: 2000, once: true }; // Ad-Free Deal: ONE source for banner + popup
+  // store backend: none in this project (demo build). With a real store set real: true and provide restore() / localized prices.
+  const STORE = { real: false, restore: null };
   const fmtN = n => String(n);   // plain digits, no thousands separator (2000)
 
   const bar = document.querySelector('#loading .bar i');
@@ -78,6 +85,10 @@
     if (changed) persist();
   }
   function loseLife() { if (save.lives >= MAX_LIVES) save.lifeAt = Date.now(); save.lives = Math.max(0, save.lives - 1); persist(); }
+  const fmtT = ms => { const t = Math.ceil(Math.max(0, ms) / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(sec).padStart(2, '0'); };
+  const nextLifeMs = () => save.lives >= MAX_LIVES ? 0 : Math.max(0, REGEN_MS - (Date.now() - save.lifeAt));
+  const fullLivesMs = () => save.lives >= MAX_LIVES ? 0 : nextLifeMs() + (MAX_LIVES - save.lives - 1) * REGEN_MS;
   function lifeTimer() {
     if (save.lives >= MAX_LIVES) return 'Full';
     const s = Math.ceil(Math.max(0, REGEN_MS - (Date.now() - save.lifeAt)) / 1000);
@@ -170,20 +181,28 @@
   const PILL_HOME = { icon: [12, 9, 82, 82], value: [100, 16, 200, 68], plus: [310, 14, 72, 72], size: 46 };
   H.lives = pill(home.col, K.rectOf('home.lives'), 'top', 'heart', PILL_HOME, () => openLives());
   H.livesN = tx(H.lives.icon, [0, -2, 82, 82], '', 44, WHITE);
-  H.coins = pill(home.col, K.rectOf('home.coins'), 'top', 'coin', PILL_HOME, () => openShop({ from: 'home' }));
+  H.lifeCap = tx(H.lives.root, [100, 10, 204, 34], 'Next life in', 30, BROWN);   // timer is paired with its meaning
+  H.lifeTime = tx(H.lives.root, [100, 42, 204, 48], '', 40, NAVY);
+  H.coins = pill(home.col, K.rectOf('home.coins'), 'top', 'coin', PILL_HOME, () => openShop({ from: 'home', scroll: COINS_Y }));   // wallet -> coin packs
+  function updLifePill() {
+    tickLives(); K.setText(H.livesN, String(save.lives));
+    const full = save.lives >= MAX_LIVES;
+    H.lives.value.style.display = full ? '' : 'none'; H.lifeCap.style.display = H.lifeTime.style.display = full ? 'none' : '';
+    if (full) K.setText(H.lives.value, 'Full'); else K.setText(H.lifeTime, fmtT(nextLifeMs()));
+  }
   function activity(slotName, iconKey, plateKey, caption, color, fn) {
     const r = K.put(slotName, home.col);
     K.art(r, K.rectOf('activity.icon'), iconKey, 'dsh');
     K.art(r, K.rectOf('activity.plate'), plateKey);
-    const t = tx(r, K.rectOf('activity.caption'), caption, 28, color, 'multi'); t.style.lineHeight = '28px'; t.style.paddingTop = '2px';
+    const t = tx(r, K.rectOf('activity.caption'), caption, 37, color, 'multi'); t.style.lineHeight = '40px'; t._minf = 0.9;
     K.tap(r, fn); return r;
   }
   H.daily = activity('home.daily', 'icon.daily', 'home.dailyPlate', 'Daily\nChallenge', NAVY, () => playDaily());
   H.dailyCheck = K.mk('check', H.daily); Object.assign(H.dailyCheck.style, { left: '118px', top: '-6px' }); H.dailyCheck.textContent = '✓';
-  H.noAds = activity('home.noAds', 'icon.tvNoAds', 'home.noAdsPlate', 'No Ads\nOffer', WHITE, () => openShop({ from: 'home' }));
+  H.noAds = activity('home.noAds', 'icon.tvNoAds', 'home.noAdsPlate', 'No Ads\nOffer', WHITE, () => buyDeal({ onClose: refreshHome }));   // straight to the offer
   H.cta = K.put('home.cta', home.col, { cls: 'cshadow' });
   H.ctaT = tx(H.cta, [20, 3, 392, 118], '', 48, WHITE);   // centred on the raised face (136 - 12 lower edge)
-  K.tap(H.cta, () => startLevel(save.idx));
+  K.tap(H.cta, () => { tickLives(); if (save.lives <= 0) openLives(); else startLevel(save.idx); });
   H.cta._onLayout = () => layoutHome();
 
   // ---------- level node: one reusable component (face skin 'node.<state>' + separate live number label) ----------
@@ -217,9 +236,11 @@
     const Y = y => top0 + (y - 128) * (ctaTop - top0) / (1508 - 128);
     H.nodes.innerHTML = '';
     const disks = []; // visible-art centre + radius of every drawn disk, map-local (= column) coords
+    // 5-node window: current level in the middle, but never below level 1 (at levels 1-2 the window starts at level 1,
+    // so level 1 sits in the bottom slot and the map stays full)
+    const base = Math.max(0, save.idx - 2);
     for (let k = 0; k < 5; k++) {
-      const lvl = save.idx + 2 - k, cy = Y(NODE_Y[k]);
-      if (lvl < 0) continue; // real progression: nothing below level 1
+      const lvl = base + 4 - k, cy = Y(NODE_Y[k]);
       const state = lvl === save.idx ? 'current' : lvl < save.idx ? 'done' : 'future';
       const n = levelNode(H.nodes, state, lvl + 1, 540, cy);
       disks.push({ x: 540, y: cy, r: n._R });
@@ -233,7 +254,7 @@
     const pts = [], sx = 540, startY = 28 + 50 + sfTop, endY = ctaTop + 62;   // 62 = centre of the raised face
     const span = (y0, y1, sign) => {
       const g = y1 - y0; if (g <= 0) return;
-      const A = Math.min(38, 0.42 * g), n = Math.max(8, Math.ceil(g / 6));
+      const A = 0, n = 2;   // straight cord: no bow between nodes
       for (let i = 1; i <= n; i++) { const t = i / n; pts.push([sx + sign * A * Math.sin(Math.PI * t) ** 2, y0 + g * t]); }
     };
     pts.push([sx, startY]);
@@ -262,36 +283,52 @@
   }
   function refreshHome() {
     tickLives();
-    K.setText(H.livesN, String(save.lives)); K.setText(H.lives.value, lifeTimer());
-    K.setText(H.ctaT, 'Level ' + (save.idx + 1));
+    updLifePill();
+    K.setText(H.ctaT, save.lives <= 0 ? 'Get lives' : 'Play Level ' + (save.idx + 1));
     H.dailyCheck.style.display = save.dailyDone === today ? '' : 'none';
     H.noAds.style.display = save.noAds ? 'none' : '';
     refreshCoins(); layoutHome();
   }
 
   // ---------- 02 Lives popup ----------
+  // cap, cooldown and price come from the economy constants (MAX_LIVES, REGEN_MS, REFILL_COST); the content rebuilds when the
+  // state changes (full / can refill / short of coins) and the timers tick every second.
   let livesTick = null;
   function openLives(onClose) {
     tickLives();
-    const root = modal({ H: 860, title: 'Lives', onClose: () => { clearInterval(livesTick); onClose && onClose(); refreshHome(); } });
-    K.art(root, [322, 170, 196, 170], 'icon.heart');
-    const n = tx(root, [348, 201, 144, 96], '', 70, WHITE);
-    const timer = tx(root, [68, 378, 704, 66], '', 46);
-    const rule = tx(root, [74, 459, 692, 54], '', 34, BROWN);
-    let btn = null;
+    const root = modal({ H: 980, title: 'Lives', onClose: () => { clearInterval(livesTick); onClose && onClose(); refreshHome(); } });
+    K.art(root, [322, 160, 196, 170], 'icon.heart');
+    const n = tx(root, [348, 191, 144, 96], '', 70, WHITE);
+    const count = tx(root, [68, 352, 704, 70], '', 54);
+    const timer = tx(root, [68, 428, 704, 60], '', 42);
+    const wait = tx(root, [68, 492, 704, 56], '', 38, BROWN);
+    let box = null, state = '';
+    const build = st => {
+      if (box) box.remove(); box = K.el(root, [0, 0, 840, 980]); state = st;
+      if (st === 'full') {
+        cta(box, 650, 560, 112, [`Refill to ${MAX_LIVES} ·`, coin(), String(REFILL_COST)], { dim: true, onTap: () => toast('Lives are full') });   // disabled: nothing to spend
+      } else if (st === 'short') {
+        rowItems(box, [80, 572, 680, 60], [`Refill to ${MAX_LIVES} costs`, coin(46), String(REFILL_COST)], 38);
+        const need = tx(box, [80, 634, 680, 60], '', 42, C.coral); box._need = need;
+        cta(box, 720, 380, 112, ['Get coins'], { onTap: () => openShop({ from: shop.classList.contains('on') || !cur ? 'home' : 'game', cost: REFILL_COST, reason: 'to refill lives', onClose: () => openLives(onClose) }) });
+      } else {
+        tx(box, [80, 572, 680, 50], 'or skip the wait', 36, BROWN);
+        cta(box, 650, 560, 112, [`Refill to ${MAX_LIVES} ·`, coin(), String(REFILL_COST)], { once: true, onTap: () => {
+          if (save.lives >= MAX_LIVES || !spend(REFILL_COST)) return;
+          save.lives = MAX_LIVES; save.lifeAt = 0; persist(); Sfx.play('Sound_Resurrection'); upd();
+        } });
+      }
+    };
     const upd = () => {
       tickLives(); K.setText(n, String(save.lives));
-      const full = save.lives >= MAX_LIVES;
-      K.setText(timer, full ? 'Lives are full!' : 'Next life in ' + lifeTimer());
-      K.setText(rule, full ? '' : `1 life every ${REGEN_MS / 60000} min`);
-      if (btn) btn.classList.toggle('dim', full);
-      K.setText(H.livesN, String(save.lives)); K.setText(H.lives.value, lifeTimer());
+      const full = save.lives >= MAX_LIVES, st = full ? 'full' : save.coins < REFILL_COST ? 'short' : 'ok';
+      K.setText(count, `${save.lives}/${MAX_LIVES} lives`);
+      K.setText(timer, full ? 'Lives are full' : 'Next life in ' + fmtT(nextLifeMs()));
+      K.setText(wait, full ? '' : `Free: all lives back in ${fmtT(fullLivesMs())}`);
+      if (st !== state) build(st);
+      if (st === 'short') { const d = REFILL_COST - save.coins; K.setText(box._need, `Need ${d} more coin${d === 1 ? '' : 's'}`); }
+      updLifePill();
     };
-    btn = cta(root, 650, 376, 112, ['Refill', coin(), String(REFILL_COST)], { onTap: () => {
-      if (save.lives >= MAX_LIVES) return toast('Lives are full');
-      if (!spend(REFILL_COST)) return;
-      save.lives = MAX_LIVES; save.lifeAt = 0; persist(); Sfx.play('Sound_Resurrection'); upd();
-    } });
     upd();
     clearInterval(livesTick); livesTick = setInterval(() => modalNow && modalNow.root === root ? upd() : clearInterval(livesTick), 1000);
   }
@@ -317,19 +354,24 @@
   const BANNER_Y = 20, BANNER_H = 1020 * 376 / 687, GRID_Y = Math.round(BANNER_Y + BANNER_H + 24), COINS_Y = GRID_Y - 4;
   function buildShopContent() {
     if (!S.packBoxes) return;
-    const V = parseFloat(S.view.style.height) || 1540, rowH = Math.max(410, Math.min(530, (V - GRID_Y - 92) / 3));
-    if (S.builtFor === Math.round(rowH) + ':' + save.noAds) return;
-    S.builtFor = Math.round(rowH) + ':' + save.noAds;
+    const V = parseFloat(S.view.style.height) || 1540, rowH = Math.max(410, Math.min(530, (V - GRID_Y - 124) / 3));
+    const short = shopShort(), pick = short > 0 ? coverPack(short) : null, key = Math.round(rowH) + ':' + save.noAds + ':' + (pick ? pick.id : '');
+    if (S.builtFor === key) return;
+    S.builtFor = key;
     const keep = S.view.scrollTop;
     S.content.innerHTML = '';
-    S.content.style.height = (GRID_Y + 92 + 3 * rowH) + 'px';
+    S.content.style.height = (GRID_Y + 124 + 3 * rowH) + 'px';   // 80 below the last row: it scrolls fully clear of the raised tab
     K.el(S.content, [-40, 0, 1160, 260]).style.background = 'linear-gradient(#46CDCD,#5ED3D0)'; // turquoise behind the top of the offer
     // ---- Ad-Free Deal banner: PNG layers from assets/art/AdFree/01_Shop_Banner (687 x 376 canvas, one uniform scale) ----
     S.deal = adfBanner(S.content, [30, BANNER_Y, 1020]);
     // ---- six coin packs: 30 side margins, 20 column gap, 500-wide cards, 22 row gaps ----
     PACKS.forEach((p, i) => {
       const y = GRID_Y + (i >> 1) * (rowH + 22);
-      const card = K.art(S.content, [i % 2 ? 550 : 30, y, 500, rowH], 'shop.card', 'dsh');
+      const card = K.art(S.content, [i % 2 ? 550 : 30, y, 500, rowH], 'shop.card', 'dsh'); card.dataset.pack = p.id;
+      if (pick && pick.id === p.id) {                         // lowest-priced standalone pack that covers the shortfall
+        card.classList.add('covers');
+        const tag = K.el(card, [130, -20, 240, 52], 'covertag'); K.text(tag, [0, 0, 240, 52], 'Covers it', 32, WHITE);
+      }
       // illustration: area starts 6% down, 42% of the card high, max 58% wide; scaled by the art's opaque bounds
       const b = S.packBoxes[p.n], aw = 290, ah = rowH * 0.42, at = rowH * 0.06;
       const bw = (b.x1 - b.x0) * b.nw, bh = (b.y1 - b.y0) * b.nh, k = Math.min(aw / bw, ah / bh);
@@ -338,7 +380,7 @@
       tx(card, [0, rowH * 0.58 - 30, 500, 60], String(p.n), 52, NAVY);
       const f = K.art(card, [98, rowH - 26 - 94, 304, 94], 'shop.priceFace');
       tx(f, [20, 4, 264, 82], p.price, 46, WHITE);   // digits on the raised face, a touch below its geometric top half
-      K.tap(f, () => buyPack(p), { hit: 132 });
+      K.tap(f, () => buyPack(p), { hit: 132 }); f.dataset.pack = p.id;
     });
     S.view.scrollTop = keep;
   }
@@ -347,10 +389,19 @@
     buildShopContent();
   };
   let shopCtx = null;
-  function refreshShop() { buildShopContent(); S.deal && S.deal.setOwned(save.noAds); refreshCoins(); }
+  // shortfall shown when the Shop was opened for a specific purchase (revive, booster, refill)
+  const shopShort = () => shopCtx && shopCtx.cost ? Math.max(0, shopCtx.cost - save.coins) : 0;
+  const coverPack = need => PACKS.filter(p => p.n >= need).sort((a, b) => usd(a) - usd(b))[0] || PACKS[PACKS.length - 1];
+  S.needBar = K.place(K.mk('u needbar', shop.col), [170, 148, 740, 76], 'top'); S.needT = tx(S.needBar, [16, 0, 668, 76], '', 38, WHITE);
+  function refreshShop() {
+    buildShopContent(); S.deal && S.deal.setOwned(save.noAds); refreshCoins();
+    const short = shopShort();
+    S.needBar.style.display = short > 0 ? '' : 'none';
+    if (short > 0) K.setText(S.needT, `Need ${short} more coin${short === 1 ? '' : 's'}${shopCtx.reason ? ' ' + shopCtx.reason : ''}`);
+  }
   // from: 'home' (with navigation) | 'game' (overlay without navigation; closing returns to the same board)
   function openShop(ctx) {
-    shopCtx = ctx; closeModal();
+    shopCtx = ctx; closeModal(); S.builtFor = null;
     S.noNav = ctx.from === 'game';
     if (history.state?.lt !== 'shop') history.pushState({ lt: 'shop' }, '');   // device/browser back closes the shop
     if (S.noNav) freeze(true);
@@ -361,9 +412,10 @@
   function closeShop() {
     if (!shop.classList.contains('on')) return;
     shop.classList.remove('on'); syncNav();
-    if (history.state?.lt === 'shop') history.back();                       // keep the history in step (popstate then finds it closed)
+    if (history.state?.lt === 'shop') { S.ignorePop = true; history.back(); }   // keep history in step; this popstate must not close the popup we reopen next
     const ctx = shopCtx; shopCtx = null;
-    if (ctx && ctx.from === 'game') { freeze(false); ctx.onClose && ctx.onClose(); } else refreshHome();
+    if (ctx && ctx.from === 'game') { freeze(false); ctx.onClose && ctx.onClose(); }   // back to the paused board / originating popup
+    else { refreshHome(); ctx && ctx.onClose && ctx.onClose(); }
   }
   // ---------- bottom navigation: ONE shared component for Home and Shop, driven by the displayed route ----------
   // Row = interactive 164 units, y=0 at the visible top of the ivory tray; three equal columns x = W*i/3 .. W*(i+1)/3 (360 each
@@ -413,15 +465,26 @@
     N.cur = route;
     if (wasHidden) requestAnimationFrame(() => requestAnimationFrame(() => navL.classList.remove('noanim')));
   }
-  addEventListener('popstate', () => { if (modalNow) closeModal(); if (shop.classList.contains('on')) closeShop(); syncNav(); });
+  addEventListener('popstate', () => {
+    if (S.ignorePop) { S.ignorePop = false; return; }
+    if (modalNow) closeModal(); if (shop.classList.contains('on')) closeShop(); syncNav();
+  });
 
   // ---------- 05 coin purchase ----------
+  // title, art, price and award all come from the same catalog entry (p.id); the balance preview is computed from the wallet
   function buyPack(p) {
-    const root = modal({ H: 840, title: 'Coins' });
-    K.art(root, [278, 178, 284, 200], 'pack.' + p.n);
-    rowItems(root, [80, 398, 680, 70], [coin(52), `${p.n} coins`], 46);
-    tx(root, [54, 496, 732, 60], 'Demo build: no real payment', 34, BROWN);
-    cta(root, 638, 296, 112, [p.price], { once: true, onTap: () => { closeModal(); save.coins += p.n; persist(); flyCoins(p.n); } });
+    const root = modal({ H: 900, title: `${fmtN(p.n)} Coins` });
+    K.art(root, [278, 170, 284, 200], 'pack.' + p.n);
+    rowItems(root, [60, 400, 720, 70], ['Balance:', coin(50), `${fmtN(save.coins)} → ${fmtN(save.coins + p.n)}`], 44);
+    tx(root, [54, 500, 732, 60], STORE.real ? '' : 'Demo build: no real payment', 36, BROWN);
+    let paid = false;
+    cta(root, 640, 400, 112, [`Buy · ${p.price}`], { once: true, onTap: () => {
+      if (paid) return; paid = true;                          // credited exactly once, however fast the button is tapped
+      closeModal(); save.coins += p.n; persist(); flyCoins(p.n); Sfx.play('Sound_Unlock');
+      if (shopCtx && shopCtx.cost) {                          // opened for a purchase: refresh the shortfall, go back once covered
+        refreshShop(); if (shopShort() <= 0) setTimeout(closeShop, 800);
+      }
+    } });
   }
   // ---------- 06 Ad-Free Deal: banner + purchase popup, both assembled from PNG layers (assets/art/AdFree/Layout.json) ----------
   // Each component is laid out on its own canvas (banner 687 x 376, popup 760 x 920) and given ONE uniform scale, so icons,
@@ -473,14 +536,15 @@
     }, { '20': '19' });
     const btn = P['19'];
     K.tap(btn, () => buyDeal());
+    if (OFFER.once) { const tag = K.el(P.inner, [232, -8, 222, 40], 'oncetag'); K.text(tag, [0, 0, 222, 40], 'One-time offer', 24, WHITE, 'adft'); }
     const owned = K.el(P.inner, [411, 251, 244, 84], 'owned'); K.text(owned, [0, 0, 244, 80], 'Owned', 44, WHITE, 'adft');
     P.setOwned = on => { btn.style.display = on ? 'none' : ''; owned.style.display = on ? '' : 'none'; };
     P.setOwned(save.noAds);
     return P;
   }
   let dealPaid = false;  // in-flight guard: the bundle is granted once, however fast the button is tapped
-  function buyDeal() {
-    if (save.noAds && OFFER.noAds) return;
+  function buyDeal(opts = {}) {
+    if (save.noAds && OFFER.noAds) { toast('Ads are already removed'); opts.onClose && opts.onClose(); return; }   // already owned
     const keep = S.view.scrollTop;
     const W = 840, Hh = Math.round(920 * W / 760);          // 760 x 920 canvas at one uniform scale (840 wide like every popup)
     const root = modalShell(W, Hh);                          // full-screen dim over the Shop
@@ -492,10 +556,11 @@
       '14': { s: `${fmtN(OFFER.coins)} coins`, size: 40, color: NAVY_T, r: [56, 596, 232, 54] }, '15': null,
       '16': { s: `Hint ×${OFFER.hints}`, size: 40, color: NAVY_T, r: [300, 598, 168, 54] }, '17': null,
       '18': { s: `Cut ×${OFFER.cuts}`, size: 40, color: NAVY_T, r: [500, 598, 164, 54] }, '19': null,
-      '20': { s: 'Demo build: no real payment', size: 34, color: '#7A5A45', r: [100, 666, 548, 52] },
+      '20': { s: STORE.real ? 'Restore purchases' : 'Demo build: no real payment', size: 34, color: '#7A5A45', r: [100, 666, 548, 52] },
       '22': { s: OFFER.price, size: 64, color: WHITE, shadow: SH_GREEN, r: [240, 760, 260, 74] },
     }, { '05': '04', '22': '21' });
-    const close = () => { closeModal(); S.view.scrollTop = keep; };   // nothing changes; the list stays where it was
+    const close = () => { closeModal(); S.view.scrollTop = keep; opts.onClose && opts.onClose(); };   // nothing changes; the list stays where it was
+    if (STORE.real) K.tap(P['20'], () => restoreAdFree().then(close));
     K.tap(P['04'], close);
     K.tap(P['21'], () => {
       if (dealPaid) return; dealPaid = true;
@@ -503,6 +568,12 @@
       setTimeout(() => { dealPaid = false; }, 600);
     }, { once: true });
     return P;
+  }
+  // Restore: re-applies the permanent ad-removal entitlement only. Bonus coins and boosters are never awarded again.
+  async function restoreAdFree() {
+    if (!STORE.real || !STORE.restore) { toast('Restore needs the store backend'); return; }
+    const owned = await STORE.restore(OFFER.id);
+    if (owned) { save.noAds = true; persist(); refreshShop(); refreshHome(); toast('Ads removed ✓ (restored)'); } else toast('No purchase to restore');
   }
   function grantDeal() {
     if (save.noAds && OFFER.noAds) return;                  // already owned: never grant twice
@@ -517,6 +588,10 @@
   // =====================================================================================
   const stageBg = K.mk('u', document.getElementById('stage')); document.getElementById('stage').prepend(stageBg);
   K.skin(stageBg, 'bg.game');
+  // board backdrop per strand material (dev preview): knitted fabric for yarn, linen for buttons, cream art for flat
+  const matBg = document.createElement('div'); matBg.className = 'matbg'; stageBg.after(matBg);
+  const syncMatBg = () => { const c = Board.bgCss; matBg.style.display = c ? '' : 'none'; if (c) matBg.style.background = c; };
+  syncMatBg(); addEventListener('lt-material', syncMatBg);
   const game = K.screen('game', null, 20);
   const G = {};
   G.wallet = pill(game.col, K.rectOf('game.wallet'), 'top', 'coin', { icon: [4, 7, 74, 74], value: [78, 12, 116, 64], plus: [198, 12, 64, 64], size: 42 },
@@ -524,38 +599,59 @@
   G.level = K.put('game.level', game.col); G.levelT = tx(G.level, [16, 12, 312, 64], '', 42);   // same size, box and centre line as the wallet value
   G.set = K.put('game.settings', game.col); K.art(G.set, [22, 22, 54, 54], 'glyph.gear'); K.tap(G.set, () => openSettings(), { hit: 132 });
   G.hearts = [440, 540, 640].map(cx => { const h = K.place(K.mk('u heart', game.col), [cx - 40, 184, 80, 76], 'top'); K.skin(h, 'icon.heart'); return h; });
-  K.put('game.track', game.col);
+  G.track = K.put('game.track', game.col);
   G.clip = K.put('game.fill', game.col, { skin: null, cls: 'clip' });
-  G.fill = K.art(G.clip, [0, 0, 928, 14], 'progress.fill');
-  G.prog = 0; G.clip._onLayout = () => { G.clip.style.width = (928 * G.prog) + 'px'; };
-  G.prompt = K.put('game.cutPrompt', game.col, { cls: 'prompt' }); G.promptT = tx(G.prompt, [0, 0, 660, 70], '', 36, C.coral);
+  G.fill = K.art(G.clip, [0, 0, 940, 32], 'progress.fill');   // the fill gets the progress width; px-sized stripes never stretch
+  G.tip = K.art(G.track, [0, -6, 56, 56], 'pbar.ball');      // yarn style only: the yarn ball rolling at the tip
+  G.prog = 0; G.clip._onLayout = () => setProgress(G.prog);
+  // progress bar style (dev option): 'normal' = candy stripes, 'yarn' = theme rope + rolling yarn ball, 'rope' = user's pink rope + ball
+  let pbarStyle = 'normal';
+  if (Board.DEV) try { pbarStyle = localStorage.getItem('lt_pbar') || 'normal'; } catch (e) { }
+  function applyPbar() {
+    const y = pbarStyle !== 'normal';
+    K.skin(G.track, y ? 'progress.track.yarn' : 'progress.track'); K.skin(G.fill, { yarn: 'progress.fill.yarn', rope: 'progress.fill.rope' }[pbarStyle] || 'progress.fill');
+    setProgress(G.prog);
+  }
+  G.prompt = K.put('game.cutPrompt', game.col, { cls: 'prompt' }); G.promptT = tx(G.prompt, [0, 0, 660, 70], '', 38, C.coral);
+  G.cutBar = K.put('game.cutBar', game.col, { cls: 'prompt cutbar' });               // Cut mode: right above the booster row
+  rowItems(G.cutBar, [20, 4, 740, 76], [{ skin: 'icon.cut', w: 58, h: 58 }, 'Tap a rope to cut'], 42, C.coral);
   G.view = K.put('game.board', game.col); G.view._onLayout = () => layoutBoard();
   function booster(slotName, key, icon, label) {
     const root = K.put(slotName, game.col, { cls: 'fshadow' });
     K.mk('selring', root); // 5-unit coral outline just outside the face, behind the badge
     K.art(root, K.rectOf('booster.icon'), icon);
-    tx(root, K.rectOf('booster.label'), label, 38);
+    const lab = tx(root, K.rectOf('booster.label'), label, 38); lab._minf = 0.6;
     const badge = K.art(root, K.rectOf('booster.badge'), 'badge');
     const n = tx(badge, [0, -2, 60, 60], '', 32, WHITE);
     K.tap(root, () => useBooster(key));
-    return { root, n };
+    return { root, n, lab, badge };
   }
   G.hint = booster('game.hint', 'hint', 'icon.hint', 'Hint');
   G.cut = booster('game.cut', 'cut', 'icon.cut', 'Cut');
 
-  function setProgress(p) { G.prog = p; G.clip.style.width = (928 * p) + 'px'; }
+  function setProgress(p) {   // the fill itself gets the width: its rounded end, gloss and bottom shade follow the tip; stripes are px-sized so they never stretch
+    G.prog = p; const w = p > 0 ? Math.max(32, 940 * p) : 0;
+    G.clip.style.width = '940px'; G.fill.style.width = w + 'px'; G.fill.style.display = w ? '' : 'none';
+    const y = pbarStyle !== 'normal';   // the ball sits on the tip (track x = fill x + 6) and turns as it rolls
+    G.tip.style.display = y ? '' : 'none';
+    if (y) { G.tip.style.left = (6 + Math.max(0, w - 28)) + 'px'; G.tip.style.transform = `rotate(${(w / 28).toFixed(3)}rad)`; }
+  }
+  applyPbar();
   function updateBoosters() {
     K.setText(G.hint.n, save.hints > 0 ? String(save.hints) : '+');
     K.setText(G.cut.n, save.cuts > 0 ? String(save.cuts) : '+');
-    G.cut.root.classList.toggle('active', Board.cutMode);
-    if (Board.cutMode) showPrompt('Tap a line to cut it', C.coral, 0); else if (G.prompt._cut) hidePrompt();
+    const cutting = Board.cutMode;
+    G.cut.root.classList.toggle('active', cutting);
+    K.setText(G.cut.lab, cutting ? 'Cancel cut' : 'Cut'); G.cut.badge.style.display = cutting ? 'none' : '';
+    G.hint.root.classList.toggle('dim', cutting);              // no mode switch can consume another booster while cutting
+    G.cutBar.classList.toggle('on', cutting);
   }
-  function showPrompt(text, color, ms) {
-    G.prompt._cut = !ms; K.setText(G.promptT, text); G.promptT.style.color = color || NAVY;
+  function showPrompt(text, color, ms) {   // ms = 0: stays until hidePrompt()
+    K.setText(G.promptT, text); G.promptT.style.color = color || NAVY;
     G.prompt.classList.remove('on'); void G.prompt.offsetWidth; G.prompt.classList.add('on');
     clearTimeout(showPrompt.t); if (ms) showPrompt.t = setTimeout(hidePrompt, ms);
   }
-  function hidePrompt() { G.prompt.classList.remove('on'); G.prompt._cut = false; }
+  function hidePrompt() { G.prompt.classList.remove('on'); }
   function setHearts(n, lost) {
     G.hearts.forEach((h, i) => {
       const was = h._on !== false, on = i < n; h._on = on;
@@ -569,7 +665,7 @@
     if (stock <= 0) return buyBooster(key);
     if (Board.frozen) return;
     if (key === 'hint') {
-      if (Board.cutMode) Board.cutMode = false;
+      if (Board.cutMode) return toast('Cancel the cut first');   // Hint is disabled while choosing a rope
       if (Board.showHint()) { save.hints--; persist(); }
       else toast('No free move - try Cut!');
     } else Board.cutMode = !Board.cutMode;
@@ -589,7 +685,7 @@
     K.art(root, [20, 80, 968, 1196], 'set.panelFace');                      // saturated blue face, darker inner edge
     K.art(root, [132, 0, 744, 186], 'set.plaqueRim');                        // raised royal-blue plaque 248 x 62 px
     K.art(root, [146, 12, 716, 162], 'set.plaqueFace');
-    const title = tx(root, [146, 8, 716, 150], 'Setting', 86, WHITE); title.style.textShadow = '0 6px 0 #0B2A72';
+    const title = tx(root, [146, 8, 716, 150], 'Settings', 86, WHITE); title.style.textShadow = '0 6px 0 #0B2A72';
     const x = K.art(root, [906, 36, 120, 120], 'button.close');             // red X 40 x 40 px at the upper-right corner
     K.art(x, [29, 29, 62, 62], 'glyph.close');
     K.tap(x, () => { closeModal(); resume(); }, { hit: 150 });
@@ -606,41 +702,62 @@
       show();
       K.tap(tile, () => { Sfx.S[k] = !Sfx.S[k]; Sfx.apply(); show(); if (k === 'music') Sfx.bgm(Sfx.S.music); if (k === 'vibe' && Sfx.S.vibe) Sfx.vibrate(40); });
     });
-    // ADS row: cream-and-gold inset 276 x 64 px (828 x 192); TV, label, switch centred vertically
+    // Ads row: an honest action row ('Remove Ads ›' opens the offer) or, once owned, a static status
     const row = K.art(root, [90, 534, 828, 192], 'row.ads');
     K.art(row, [34, 31, 130, 130], 'icon.tvNoAds');
-    const al = tx(row, [186, 0, 260, 192], 'ADS', 62, '#8A4A0A'); al.style.textAlign = 'left';
-    const on = !save.noAds, tog = K.art(row, [548, 50, 240, 92], on ? 'toggle.on' : 'toggle.off');
-    K.art(tog, [on ? 154 : 10, 10, 72, 72], 'toggle.knob');
-    tx(tog, on ? [14, 0, 136, 88] : [90, 0, 136, 88], on ? 'On' : 'Off', 44, on ? '#146600' : WHITE);
-    K.tap(row, () => { if (save.noAds) toast('Ads are already removed'); else openShop({ from: 'game', onClose: openSettings }); });
+    if (save.noAds) {
+      const st = tx(row, [186, 0, 600, 192], 'Ads removed ✓', 58, '#2E7D32'); st.style.textAlign = 'left';
+    } else {
+      const al = tx(row, [186, 0, 520, 192], 'Remove Ads', 62, '#8A4A0A'); al.style.textAlign = 'left';
+      tx(row, [700, 0, 100, 184], '›', 110, '#8A4A0A');
+      row.setAttribute('role', 'button');
+      K.tap(row, () => buyDeal({ onClose: () => { openSettings(); } }));
+    }
     // Restart / Quit: same 242 x 62 px (726 x 186), aligned edges, 12 px gap (36)
     const rs = K.art(root, [141, 786, 726, 186], 'set.green', 'fshadow'); rs._r = 52; K.skin(rs, 'set.green');
-    K.art(rs, [(726 - 120) / 2, (186 - 16 - 120) / 2, 120, 120], 'icon.restart');
-    rs.setAttribute('aria-label', 'Restart'); rs.setAttribute('role', 'button');
-    K.tap(rs, () => { closeModal(); restartCur(); });
+    const rl = rowItems(rs, [24, 0, 678, 170], [{ skin: 'icon.restart', w: 104, h: 104 }, 'Restart'], 72, WHITE, 24);
+    rl[1].style.textShadow = '0 5px 0 rgba(20,90,10,.45)';
+    rs.setAttribute('role', 'button');
+    // real cost, from the rules: restart and quit never take a life; they only discard this board's progress
+    K.tap(rs, () => confirmBox({ title: 'Restart level?', lines: ['Cleared ropes come back and', `hearts reset to ${3}. No life is used.`],
+      ok: 'Restart', onOk: () => restartCur(), onCancel: openSettings }));
     const qt = K.art(root, [141, 1008, 726, 186], 'set.coral', 'fshadow'); qt._r = 52; K.skin(qt, 'set.coral');
     const ql = tx(qt, [24, 0, 678, 170], 'Quit', 72, WHITE); ql.style.textShadow = '0 5px 0 rgba(120,20,15,.45)';
     qt.setAttribute('role', 'button');
-    K.tap(qt, () => goHome());
+    K.tap(qt, () => confirmBox({ title: 'Quit to Home?', lines: ["This board's progress is lost.", 'No life is used.'],
+      ok: 'Quit', okSkin: 'face.coral', onOk: () => goHome(), onCancel: openSettings }));
+  }
+  // small confirmation used before any action that discards progress; Cancel / X go back to the paused board's dialog
+  function confirmBox({ title, lines, ok, okSkin = 'face.green', onOk, onCancel }) {
+    const root = modal({ H: 760, title, onClose: onCancel });
+    lines.forEach((l, i) => tx(root, [60, 200 + i * 62, 720, 60], l, 42, i === lines.length - 1 ? BROWN : NAVY));
+    cta(root, 440, 340, 112, [ok], { skin: okSkin, once: true, onTap: () => { closeModal(); onOk(); } });
+    cta(root, 586, 300, 104, ['Cancel'], { skin: 'face.cream', onTap: () => { closeModal(); onCancel && onCancel(); } });
   }
 
   // ---------- 10 Buy booster ----------
+  // item, quantity and effect from BOOST; affordable -> one primary 'Buy 3 Hints · 150' + X, short -> shortfall + 'Get coins'.
+  // Buying only adds inventory; using it is left to the player.
   function buyBooster(key) {
     const B = BOOST[key];
     freeze(true);
-    const root = modal({ H: 1040, title: B.name, onClose: () => freeze(false) });
-    K.art(root, [328, 166, 184, 168], B.skin);
-    tx(root, [62, 350, 716, 62], `Get ${B.n} ${B.name}s`, 46);
-    const d = tx(root, [68, 422, 704, 92], B.desc, 34, BROWN, 'multi'); d.style.lineHeight = '46px';
-    const poor = save.coins < B.cost;
-    rowItems(root, [76, 536, 688, 62], [coin(48), poor ? `You have ${save.coins} (need ${B.cost})` : `You have ${save.coins}`], 40, poor ? C.coral : NAVY);
-    cta(root, 656, 336, 112, ['Buy', coin(), String(B.cost)], { dim: poor, once: !poor, onTap: () => {
-      if (!spend(B.cost)) return;
-      if (key === 'hint') save.hints += B.n; else save.cuts += B.n;
-      persist(); closeModal(); freeze(false); updateBoosters(); Sfx.play('Sound_Unlock');
-    } });
-    cta(root, 822, 296, 104, ['Shop'], { skin: 'face.cream', onTap: () => openShop({ from: 'game', scroll: COINS_Y, onClose: () => buyBooster(key) }) });
+    const root = modal({ H: 900, title: B.name, onClose: () => freeze(false) });
+    K.art(root, [328, 160, 184, 168], B.skin);
+    tx(root, [62, 344, 716, 62], `Get ${B.n} ${B.name}s`, 50);
+    tx(root, [62, 414, 716, 58], B.desc, 42, BROWN);
+    const short = B.cost - save.coins;
+    rowItems(root, [76, 498, 688, 60], ['You have', coin(46), String(save.coins)], 40);
+    if (short > 0) {
+      tx(root, [62, 566, 716, 60], `Need ${short} more coin${short === 1 ? '' : 's'}`, 42, C.coral);
+      cta(root, 660, 380, 112, ['Get coins'], { onTap: () => openShop({ from: 'game', cost: B.cost, reason: `for ${B.n} ${B.name}s`, onClose: () => buyBooster(key) }) });
+    } else {
+      let bought = false;
+      cta(root, 640, 560, 112, [`Buy ${B.n} ${B.name}s ·`, coin(), String(B.cost)], { once: true, onTap: () => {
+        if (bought || !spend(B.cost)) return; bought = true;
+        if (key === 'hint') save.hints += B.n; else save.cuts += B.n;
+        persist(); closeModal(); freeze(false); updateBoosters(); Sfx.play('Sound_Unlock');
+      } });
+    }
   }
 
   // =====================================================================================
@@ -671,12 +788,14 @@
     G.levelT.style.color = d ? DIFF[d][1] : NAVY;
     setHearts(3); setProgress(0); hidePrompt();
     layoutBoard();
-    Board.load(L, { hearts: 3 });
+    const tutSeen = L.tut && save.tut && save.tut[L.tut.type];   // tutorial completion is remembered
+    Board.load(L, { hearts: 3, tutorial: !tutSeen });
     updateBoosters();
     Sfx.play('Sound_level');
-    if (L.tut) {
-      const msg = { 1: 'Tap a ball to roll it away', 2: 'Ball collisions cost a heart', 3: 'Pinch to zoom' }[L.tut.type];
-      if (msg) showPrompt(msg, NAVY, 2600);
+    if (L.tut && !tutSeen) {
+      if (L.tut.type === 1) showPrompt('Tap a ball to unwind', NAVY, 0);   // stays until the first successful move
+      else { const msg = { 2: 'Ball collisions cost a heart', 3: 'Pinch to zoom' }[L.tut.type]; if (msg) showPrompt(msg, NAVY, 2600); }
+      cur.tutType = L.tut.type;
     } else if (d) showPrompt(DIFF[d][0] + ' level!', DIFF[d][1], 1600);
   }
   const playDaily = () => startLevel(-1, 'daily');
@@ -686,67 +805,113 @@
     const s = UI.scale, v = G.view;
     stageBg.style.cssText = `left:0;top:0;width:${UI.appW}px;height:${UI.appH}px`;
     Board.resize();
-    Board.setViewport((UI.colX + 72) * s, parseFloat(v.style.top) * s, 936 * s, parseFloat(v.style.height) * s, (28 + 27) * s);
+    // one uniform scale for the whole puzzle; the padding covers the largest endpoint ball (27) plus a 28-unit margin
+    Board.setViewport((UI.colX + parseFloat(v.style.left)) * s, parseFloat(v.style.top) * s, parseFloat(v.style.width) * s, parseFloat(v.style.height) * s, (28 + 27) * s);
   }
   function goHome() { cur = null; closeModal(); closeShop(); Board.clear(); show(home); refreshHome(); }
   UI.onResize = () => { K.layoutScreens(); layoutBoard(); layoutHome(); };
 
   Board.ev.onProgress = (n, tot) => setProgress(tot ? n / tot : 0);
   Board.ev.onHit = (t, h) => setHearts(h, true);
+  Board.ev.onTutorialDone = () => {
+    if (!cur || !cur.tutType) return;
+    save.tut = Object.assign({}, save.tut, { [cur.tutType]: true }); persist();
+    if (cur.tutType === 1) hidePrompt();
+  };
   Board.ev.onCut = () => { Board.cutMode = false; save.cuts = Math.max(0, save.cuts - 1); persist(); updateBoosters(); }; // stock drops only after a successful cut
   Board.ev.onHeartsOut = () => setTimeout(openRevive, 350);
   Board.ev.onWin = s => onWin(s);
 
   // ---------- 13 Level complete ----------
+  // the result of the finished attempt is captured once and drives both the popup and the HUD behind it
   function onWin(s) {
-    cur.ended = true; Board.cutMode = false; updateBoosters();
-    let reward = 0;
-    if (cur.kind === 'main') { save.idx = cur.idx + 1; reward = WIN_REWARD[cur.diff || 0]; }
-    if (cur.kind === 'daily' && save.dailyDone !== today) { save.dailyDone = today; reward = DAILY_REWARD; }
-    save.today++; save.coins += reward; persist();
+    if (!cur || cur.won) return; cur.won = true;
+    const res = { hearts: s.heartsLeft, max: 3, ropes: s.tapes, time: s.time, hits: s.hits, reward: 0, kind: cur.kind, idx: cur.idx };
+    cur.ended = true; Board.cutMode = false; updateBoosters(); setHearts(res.hearts);
+    if (cur.kind === 'main') { save.idx = cur.idx + 1; res.reward = WIN_REWARD[cur.diff || 0]; }
+    if (cur.kind === 'daily' && save.dailyDone !== today) { save.dailyDone = today; res.reward = DAILY_REWARD; }
+    save.today++; save.coins += res.reward; persist();                   // granted exactly once (cur.won guard)
     setProgress(1); Sfx.play('Sound_GameWin');
-    const root = modal({ H: 1020, title: cur.kind === 'daily' ? 'Daily Complete!' : `Level ${cur.idx + 1} Complete!`, wide: true, closable: false });
-    [280, 420, 560].forEach((x, i) => { const h = K.art(root, [x - 50, 186, 100, 92], i < s.heartsLeft ? 'icon.heart' : 'icon.heartEmpty', 'pop'); h.style.animationDelay = (0.2 + i * 0.18) + 's'; h.style.animationFillMode = 'both'; });
-    tx(root, [64, 316, 712, 72], s.hits === 0 ? 'Perfect!' : s.heartsLeft === 1 ? 'Close call!' : 'Well done!', 50);
-    const m = Math.floor(s.time / 60), sec = Math.floor(s.time % 60);
-    tx(root, [46, 408, 748, 60], `Time ${m}:${String(sec).padStart(2, '0')} · ${s.tapes} lines`, 36, BROWN);
-    if (reward) rowItems(root, [174, 500, 492, 82], [coin(66), '+' + reward], 56);
-    const next = cur.kind !== 'daily';
-    cta(root, 646, 360, 112, [next ? 'Next Level' : 'Home'], { once: true, onTap: () => next ? startLevel(save.idx) : goHome() });
-    if (next) cta(root, 812, 296, 104, ['Home'], { skin: 'face.cream', once: true, onTap: () => goHome() });
-    Board.clear(); refreshCoins();
+    openVictory(res);
+  }
+  // Full-screen victory overlay (Tangle_Art_Level_Complete_Assets). The finished board stays faintly visible under an 85% scrim
+  // that also blocks the HUD and boosters. Groups sit at fixed fractions of the safe-area height (ribbon 25.5%, coins 51.8%,
+  // reward text 63.5%, button 72.9%) - exactly the 1080 x 1920 reference positions - so taller phones keep the composition.
+  function openVictory(res) {
+    closeModal();
+    const layer = K.mk('scr modal on victory', UIroot);
+    layer.col = K.mk('col', layer);
+    Object.assign(layer.style, { width: UI.refW + 'px', height: UI.refH + 'px' });
+    Object.assign(layer.col.style, { left: UI.colX + 'px', width: '1080px', height: UI.refH + 'px' });
+    modalNow = { layer, root: layer.col, onClose: null };
+    const top = UI.safe?.top || 0, Hs = UI.refH - top - (UI.safe?.bottom || 0), Y = f => top + f * Hs;
+    const at = (key, cx, cy, w, h, cls = '') => K.art(layer.col, [cx - w / 2, cy - h / 2, w, h], key, 'fx ' + cls);
+    const yR = Y(490 / 1920), yC = Y(995 / 1920), yT = Y(1220 / 1920), yB = Y(1400 / 1920);
+    at('vic.rays', 540, yR - 125, 730, 730, 'vrays').style.opacity = 0.63;
+    const lp = K.art(layer.col, [30, top, 148, 240], 'vic.pennant', 'fx');
+    const rp = K.art(layer.col, [1080 - 30 - 148, top, 148, 240], 'vic.pennant', 'fx'); rp.style.transform = 'scaleX(-1)';
+    K.art(layer.col, [0, yR + 125, 350, 155], 'vic.bunting', 'fx');
+    K.art(layer.col, [730, yR + 125, 350, 155], 'vic.bunting', 'fx').style.transform = 'scaleX(-1)';
+    at('vic.header', 540, yR - 95, 900, 520, 'vpop');                   // crown + ribbon + LEVEL / COMPLETE!
+    at('vic.rays', 540, yC + 1, 425, 425, 'vrays').style.opacity = 0.40;
+    at('vic.coins', 540, yC, 252, 174, 'vbounce');
+    const label = res.reward ? `+${res.reward} Coins` : (res.kind === 'daily' ? 'Daily done!' : 'Well done!');
+    const t = K.text(layer.col, [90, yT - 60, 900, 120], label, 92, WHITE, 'vreward'); t.style.textShadow = '0 6px 0 #10204A, 0 0 18px rgba(0,0,0,.5)';
+    const btn = K.art(layer.col, [540 - 275, yB - 77, 550, 154], 'vic.continue', 'vbtn');
+    btn.setAttribute('role', 'button'); btn.setAttribute('aria-label', 'Continue');
+    const next = res.kind !== 'daily';
+    let went = false;                                                   // one tap advances exactly one level, even mid-animation
+    K.tap(btn, () => { if (went) return; went = true; next ? startLevel(save.idx) : goHome(); }, { once: true });
+    if (res.reward) setTimeout(() => flyCoins(res.reward), 350); else refreshCoins();   // reward was granted once in onWin
   }
   // ---------- 11 Out of hearts ----------
+  // Continue refills REVIVE_HEARTS on the same board for REVIVE_COST. 'End attempt' is the ONLY place a Home life is taken
+  // (cur.lifeLost guard), so the failure dialog never deducts again.
   function openRevive() {
     if (!cur || cur.ended) return;
     Board.cutMode = false; updateBoosters(); setHearts(0);
-    Sfx.play('Sound_GameFail');
-    const root = modal({ H: 920, title: 'Out of Hearts', wide: true, closable: false });
-    [296, 420, 544].forEach(x => K.art(root, [x - 42, 192, 84, 80], 'icon.heartEmpty'));
-    tx(root, [64, 316, 712, 76], 'Keep going?', 52);
-    tx(root, [64, 408, 712, 60], `Continue with ${REVIVE_HEARTS} hearts`, 38, BROWN);
-    cta(root, 546, 416, 112, ['Continue', coin(), String(REVIVE_COST)], { size: 38, onTap: () => {
-      if (save.coins < REVIVE_COST) { toast('Not enough coins'); return openShop({ from: 'game', scroll: COINS_Y, onClose: () => { if (cur && Board.hearts <= 0) openRevive(); } }); }
-      spend(REVIVE_COST); closeModal(); Sfx.play('Sound_Resurrection'); Board.refill(REVIVE_HEARTS); setHearts(REVIVE_HEARTS);
-    } });
-    cta(root, 722, 296, 104, ['Give Up'], { skin: 'face.coral', once: true, onTap: () => { if (!cur.lifeLost) { cur.lifeLost = true; loseLife(); } openFail(); } });
+    if (!cur.reviveSeen) { cur.reviveSeen = true; Sfx.play('Sound_GameFail'); }
+    const root = modal({ H: 1000, title: 'Out of Hearts', wide: true, closable: false });
+    [296, 420, 544].forEach(x => K.art(root, [x - 42, 182, 84, 80], 'icon.heartEmpty'));
+    tx(root, [64, 288, 712, 70], 'Keep going?', 52);
+    tx(root, [54, 362, 732, 56], `Keep your progress and refill ${REVIVE_HEARTS} hearts`, 38, BROWN);
+    const short = REVIVE_COST - save.coins;
+    if (short > 0) {
+      tx(root, [54, 436, 732, 56], `Need ${short} more coin${short === 1 ? '' : 's'} to continue`, 40, C.coral);
+      cta(root, 510, 400, 112, ['Get coins'], { onTap: () => openShop({ from: 'game', cost: REVIVE_COST, reason: 'to continue', onClose: () => { if (cur && !cur.ended && Board.hearts <= 0) openRevive(); } }) });
+    } else {
+      cta(root, 510, 460, 112, ['Continue ·', coin(), String(REVIVE_COST)], { size: 40, once: true, onTap: () => {
+        if (!spend(REVIVE_COST)) return;
+        closeModal(); Sfx.play('Sound_Resurrection'); Board.refill(REVIVE_HEARTS); setHearts(REVIVE_HEARTS);
+      } });
+    }
+    const after = Math.max(0, save.lives - 1);
+    cta(root, 706, 330, 104, ['End attempt'], { skin: 'face.coral', once: true, onTap: () => { if (!cur.lifeLost) { cur.lifeLost = true; loseLife(); } openFail(); } });
+    tx(root, [54, 826, 732, 50], `Uses 1 life · ${save.lives} → ${after} lives on Home`, 34, BROWN);
   }
   // ---------- 12 Level failed ----------
+  // shows the actual result; opening or reopening it never takes a life (that happened once, in 'End attempt')
   function openFail() {
-    cur.ended = true; Sfx.play('Sound_Boo');
-    const p = Board.progress();
-    const root = modal({ H: 920, title: 'Level Failed', wide: true, closable: false });
-    rowItems(root, [252, 174, 336, 120], [{ skin: 'icon.heart', w: 112, h: 104 }, '−1'], 54);
-    tx(root, [68, 334, 704, 70], `Lives left: ${save.lives}`, 46);
-    tx(root, [68, 424, 704, 58], `Progress ${Math.round(p * 100)}%`, 36, BROWN);
-    cta(root, 548, 296, 112, ['Retry'], { onTap: () => { if (save.lives > 0) restartCur(); else openLives(() => goHome()); } });
-    cta(root, 722, 296, 104, ['Home'], { skin: 'face.cream', onTap: () => goHome() });
+    const first = !cur.ended; cur.ended = true; if (first) Sfx.play('Sound_Boo');
+    const tot = Board.tapes.length, cleared = Board.tapes.filter(t => t.state === 'gone' || t.state === 'done').length;
+    const root = modal({ H: 960, title: 'Level Failed', wide: true, closable: false });
+    tx(root, [68, 176, 704, 70], 'This attempt ended.', 50);
+    const livesLine = cur.lifeLost ? `1 life used · ${save.lives} li${save.lives === 1 ? 'fe' : 'ves'} left` : `${save.lives} li${save.lives === 1 ? 'fe' : 'ves'} left`;
+    rowItems(root, [120, 262, 600, 72], [{ skin: 'icon.heart', w: 72, h: 66 }, livesLine], 44, save.lives ? NAVY : C.coral);
+    tx(root, [54, 352, 732, 58], cleared === 0 ? 'Look for a ball with a clear path' : `${cleared} of ${tot} ropes cleared`, 40, BROWN);
+    if (save.lives > 0) {
+      cta(root, 470, 320, 112, ['Retry'], { once: true, onTap: () => restartCur() });
+    } else {
+      tx(root, [54, 420, 732, 48], 'No lives left. Get lives to try again.', 36, C.coral);
+      cta(root, 490, 360, 112, ['Get lives'], { onTap: () => openLives(() => openFail()) });
+    }
+    cta(root, save.lives > 0 ? 644 : 664, 296, 104, ['Home'], { skin: 'face.cream', onTap: () => goHome() });
   }
 
   // ---------- boot ----------
   Board.init(document.getElementById('board'));
   Sfx.preload(['Sound_ClickTrue', 'Sound_Hit', 'Sound_ClickFalse', 'Sound_roll', 'Sound_Splash01', 'Sound_Splash02', 'Sound_Splash03', 'Sound_Splash04', 'Sound_ClickButton', 'Sound_GetCoin']);
-  setInterval(() => { if (home.classList.contains('on') && !modalOpen()) { tickLives(); K.setText(H.lives.value, lifeTimer()); K.setText(H.livesN, String(save.lives)); } }, 1000);
+  setInterval(() => { if (home.classList.contains('on') && !modalOpen()) updLifePill(); }, 1000);
   H.boxes = {}; for (const k of ['node.future', 'node.current', 'node.done']) H.boxes[k] = await K.artBox(k);
   S.packBoxes = {}; for (const p of PACKS) S.packBoxes[p.n] = await K.artBox('pack.' + p.n);
   adfRegister(await fetch('assets/art/AdFree/Layout.json').then(r => r.json()));
@@ -755,5 +920,5 @@
   const ld = document.getElementById('loading'); ld.style.opacity = 0; setTimeout(() => ld.remove(), 450);
   addEventListener('pointerdown', () => Sfx.bgm(true), { once: true });
   if (qs.get('level') || qs.get('play')) startLevel(save.idx, 'main', { restart: true });
-  window.LT = { H, OFFER, grantDeal, S, N, syncNav, Board, startLevel, save, CFG, levelName, openShop, goHome, persist, openLives, openSettings, buyBooster, buyPack, buyDeal, openRevive, K, closeModal, PACKS };
+  window.LT = { get pbar() { return pbarStyle; }, set pbar(v) { pbarStyle = ['yarn', 'rope'].includes(v) ? v : 'normal'; try { localStorage.setItem('lt_pbar', pbarStyle); } catch (e) { } applyPbar(); }, ECON: { MAX_LIVES, REGEN_MS, REVIVE_COST, REVIVE_HEARTS, REFILL_COST, DAILY_REWARD, WIN_REWARD }, diffOf, tickLives, refreshCoins, toast, cur: () => cur, refreshHome, shopCtx: () => shopCtx, onWin, openFail, useBooster, BOOST, STORE, H, OFFER, grantDeal, S, N, syncNav, Board, startLevel, save, CFG, levelName, openShop, goHome, persist, openLives, openSettings, buyBooster, buyPack, buyDeal, openRevive, K, closeModal, PACKS };
 })();

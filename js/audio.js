@@ -2,14 +2,14 @@
 const Sfx = (() => {
   let ctx = null, master = null, sfxGain = null, bgmGain = null;
   const buf = {}, pending = {};
-  const S = { sound: true, music: true, vibe: true };
+  const S = { sound: true, music: true, vibe: true, vSfx: 1, vMusic: 0.45 };
   try { Object.assign(S, JSON.parse(localStorage.getItem('lt_audio') || '{}')); } catch (e) { }
   let bgmSrc = null, rollSrc = null, rollCount = 0;
   function ensure() {
     if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     ctx = new AC(); master = ctx.createGain(); master.connect(ctx.destination);
-    sfxGain = ctx.createGain(); sfxGain.connect(master); bgmGain = ctx.createGain(); bgmGain.gain.value = 0.45; bgmGain.connect(master);
+    sfxGain = ctx.createGain(); sfxGain.connect(master); bgmGain = ctx.createGain(); bgmGain.gain.value = S.vMusic; bgmGain.connect(master);
     apply();
     return ctx;
   }
@@ -51,7 +51,8 @@ const Sfx = (() => {
   }
   function apply() {
     localStorage.setItem('lt_audio', JSON.stringify(S));
-    if (sfxGain) sfxGain.gain.value = S.sound ? 1 : 0;
+    if (sfxGain) sfxGain.gain.value = S.sound ? S.vSfx : 0;
+    if (bgmGain) bgmGain.gain.value = S.vMusic;
     if (ctx && !S.music) bgm(false);
   }
   function vibrate(ms) { if (S.vibe && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate(ms); } catch (e) { } }

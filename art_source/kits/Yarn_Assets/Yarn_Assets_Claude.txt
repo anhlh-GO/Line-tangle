@@ -1,0 +1,49 @@
+TANGLE ART — WOOL YARN ASSET PACK
+Implementation brief for Claude
+
+Integrate the four supplied PNGs into the existing rope puzzle and home map. Use the actual sprites in the PNG folder. Preserve the current level geometry, interactions, collision shapes and draw order.
+
+FILES
+
+PNG/Yarn_Strand_Tile.png — 512 × 128 px
+A straight, neutral off-white two-ply strand with four complete twists. Each twist occupies 128 source pixels. The body averages 96 px thick and is centered on y = 64. Transparent padding above and below preserves the soft wool fibers. Use this sprite for all eleven gameplay rope colors.
+
+PNG/Yarn_Ball_Wraps.png — 512 × 512 px
+The neutral wound-yarn pattern. The ball occupies a 440 px diameter circle centered at (256, 256), leaving 36 px on each side. The rotating layer contains the base wraps and two crossing bands. Tint it with the same swatch as its rope.
+
+PNG/Yarn_Ball_Shading.png — 512 × 512 px
+An untinted lighting overlay registered to the same 440 px circle. It has a soft white highlight at 10 o’clock, a clear center and a shaded lower-right rim. Composite using normal alpha blending above the wraps.
+
+PNG/Yarn_Cord_Gold_Tile.png — 512 × 128 px
+Use this precolored version for the home-map cord. It shares the strand tile’s shape, alpha and twist pitch. Its highlight is #FFD25A, body #F5B21B and groove #C98A00. Set the sprite tint to white so its gold colors pass through.
+
+DRAWING THE ROPE
+
+Use a continuous texture coordinate measured by arc length along each rope. If the visible body should be W game units thick, use scale = W / 96. A full tile then spans 512 × scale units along the path. Sample U = distanceAlongPath / (512 × scale), wrapping horizontally. Keep the same distance accumulator through bends and segment boundaries so the twist carries through. Map the full 128 px texture height across the strip, with its midpoint on the rope centerline. Use linear filtering, horizontal repeat and vertical clamp. Preserve transparent padding when importing.
+
+For a slice-based renderer, sample each slice at its position along the same accumulated distance and orient it to the local tangent. On the home map, draw the gold cord behind each node and place the node pivot on the rendered curve.
+
+ROLLING YARN BALL
+
+Give both layers a centered pivot of (0.5, 0.5), identical bounds and the same position. Anchor their common center to the rope endpoint. To display a ball with visible diameter D, size both full sprite rectangles to D × 512 / 440. Move both with the ball. Apply rolling rotation to Wraps only. Keep Shading aligned to the screen so the highlight stays at 10 o’clock through a full rotation.
+
+MULTIPLICATIVE GAMEPLAY TINTS (sRGB HEX)
+
+Red          #CE525B
+Pink         #E990B4
+Orange       #DF874E
+Yellow       #E6BE52
+Light green  #9BC56E
+Dark green   #478358
+Light blue   #71B7D8
+Navy         #435B92
+Purple       #9569AD
+Brown        #916349
+Grey         #90969D
+
+IN-GAME ACCEPTANCE CHECK
+
+1. Draw two copies of each rope tile side by side. Across each join the twist, silhouette and fibers must continue smoothly. Each 512 px span contains four full twists.
+2. Bend a tinted rope through an S-curve. Check that the twist spacing stays consistent and the ball center remains at the endpoint.
+3. Rotate the wrap layer through 360 degrees. The wound strands move while the highlight stays at 10 o’clock and the rim stays aligned.
+4. Preview all eleven tints against the cream board at actual gameplay size. Check the gold map cord and the rope edges over a dark background for visible fringes.

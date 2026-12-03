@@ -34,7 +34,7 @@ html, body { margin: 0; height: 100%; background: #E6D6C4; overflow: hidden; tou
 .tap.disabled { cursor: default; }
 .tap.disabled:active { transform: none; }
 .hitx { position: absolute; pointer-events: auto; }
-.dim { filter: grayscale(.85) opacity(.7); }
+.dim, .fshadow.dim, .dsh.dim, .cshadow.dim { filter: grayscale(.85) opacity(.6); }   /* beats the drop-shadow filters on the same element */
 
 /* home */
 @keyframes nodepulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
@@ -67,6 +67,25 @@ html, body { margin: 0; height: 100%; background: #E6D6C4; overflow: hidden; tou
 .adf .halo { animation: adfhalo 2.4s ease-in-out infinite; }
 @keyframes adfhalo { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
 
+/* shop: shortfall bar, pack that covers it, one-time tag */
+.needbar { border-radius: 40px; background: #E95650; box-shadow: 0 6px 0 rgba(150, 40, 30, .35); z-index: 3; }
+.card.covers, .covers { box-shadow: 0 0 0 8px #FFC21A, 0 10px 18px rgba(120, 80, 20, .3); border-radius: 46px; }
+.covertag { border-radius: 26px; background: #F29A12; box-shadow: 0 4px 0 rgba(140, 70, 0, .4); }
+.oncetag { border-radius: 20px; background: #E95650; box-shadow: 0 3px 0 rgba(120, 20, 15, .4); }
+.cutbar { border: 4px solid #E95650; }
+
+/* Level Complete overlay */
+.modal.victory { background: rgba(6, 8, 18, .85); }
+.victory .fx { pointer-events: none; }
+.victory .vpop { animation: vpop .55s cubic-bezier(.2, 1.5, .4, 1) both; }
+.victory .vbounce { animation: vbounce .9s .25s ease-out both; }
+.victory .vrays { animation: vspin 24s linear infinite; }
+.victory .vreward { animation: fadein .4s .3s both; }
+.victory .vbtn { animation: fadein .25s both; }
+@keyframes vpop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes vbounce { 0% { transform: translateY(-60px) scale(.8); opacity: 0; } 45% { transform: translateY(0) scale(1); opacity: 1; } 65% { transform: translateY(-18px); } 82% { transform: translateY(0); } 92% { transform: translateY(-5px); } 100% { transform: translateY(0); } }
+@keyframes vspin { to { transform: rotate(360deg); } }
+
 /* gameplay */
 .clip { overflow: hidden; }
 .selring { position: absolute; left: -5px; top: -5px; right: -5px; bottom: -5px; border: 5px solid #E95650; border-radius: 29px; pointer-events: none; display: none; }
@@ -91,23 +110,73 @@ html, body { margin: 0; height: 100%; background: #E6D6C4; overflow: hidden; tou
 .shake { animation: shake .35s; }
 @keyframes shake { 20%, 60% { transform: translateX(-12px); } 40%, 80% { transform: translateX(12px); } }
 
-#loading { position: absolute; inset: 0; background: #FAEBDE url('../assets/icon.png') no-repeat center 38% / 32%; z-index: 100; transition: opacity .4s; }
-#loading .bar { position: absolute; left: 20%; right: 20%; bottom: 22%; height: 14px; border-radius: 7px; background: #EADBC8; overflow: hidden; }
-#loading .bar i { display: block; height: 100%; width: 0; background: #F07A1A; border-radius: 7px; transition: width .2s; }
+/* loading art: 1080x2400, fitted to the width and pinned to the top (title + bear stay whole on any portrait
+   ratio); the extra height is plain background, so the bar at 78% always sits on empty space */
+#loading { position: absolute; inset: 0; background: #FEEDDA url('../assets/art/Loading/Loading_Flat.jpg') no-repeat center top / 100% auto; z-index: 100; transition: opacity .4s; }
+#loading.yarn { background-color: #F9E4CA; background-image: url('../assets/art/Loading/Loading_Yarn.jpg'); }
+#loading .bar { position: absolute; left: 20%; right: 20%; bottom: 22%; height: 18px; border-radius: 9px; background: #EADBC8; overflow: hidden;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5.5px #16305C, 0 4px 0 5.5px rgba(22,48,92,.25); }
+#loading .bar i { display: block; height: 100%; width: 0; background: linear-gradient(#FFB347, #F07A1A); border-radius: 9px; transition: width .2s; }
+#loading.yarn .bar i { background: linear-gradient(#5FD8CF, #18B3A8); }
 .pop { animation: pop .32s cubic-bezier(.2, 1.4, .5, 1); }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 
 /* strand material picker (outside the game frame, desktop only) */
-#matpanel { position: fixed; top: 50%; transform: translateY(-50%); width: 236px; box-sizing: border-box; padding: 16px 14px 12px;
-  background: #FFF8EF; border-radius: 22px; box-shadow: 0 10px 30px rgba(110, 70, 30, .22); font-family: 'BalooDa', system-ui, sans-serif;
-  font-weight: 700; color: #18345C; z-index: 5; user-select: none; -webkit-user-select: none; }
-#matpanel h3 { margin: 0 0 10px; font-size: 20px; text-align: center; }
-#matpanel .mp-list { display: flex; flex-direction: column; gap: 8px; }
-#matpanel .mp-item { display: grid; grid-template-columns: 22px 1fr; grid-template-rows: auto auto; column-gap: 8px; align-items: center;
-  padding: 8px 10px; border-radius: 14px; background: #F6EADB; border: 2px solid transparent; cursor: pointer; }
-#matpanel .mp-item.on { background: #E3F7F5; border-color: #00AFA9; }
-#matpanel .mp-item input { grid-row: 1 / span 2; width: 18px; height: 18px; accent-color: #00AFA9; margin: 0; }
-#matpanel .mp-item canvas { width: 168px; height: 64px; display: block; }
-#matpanel .mp-item span { font-size: 15px; text-align: center; }
-#matpanel .mp-note { margin: 10px 0 0; font-size: 12px; color: #8A6A55; text-align: center; }
+/* dev side panel (right of the phone frame): theme cards + backgrounds, styled after the Yarn Untangle demo rail */
+#matpanel { position: fixed; top: 3vh; width: 380px; max-height: 94vh; overflow: auto; box-sizing: border-box; padding: 16px;
+  background: #FFFDF8; border-radius: 20px; box-shadow: 0 10px 30px rgba(80,50,20,.16); color: #2A2433; font-family: 'BalooDa', system-ui, sans-serif; font-weight: 700; z-index: 50; user-select: none; -webkit-user-select: none; }
+#matpanel h3 { margin: 2px 0 10px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: #6B5E73; }
+#matpanel h3 + .mp-list { margin-bottom: 16px; }
+#matpanel .mp-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#matpanel .mp-item { display: grid; grid-template-columns: 40px minmax(0,1fr); gap: 8px; align-items: center; text-align: left; cursor: pointer;
+  background: #fff; border: 2px solid #ECE3D8; border-radius: 14px; padding: 8px; font-family: inherit; font-weight: 700; color: inherit; }
+#matpanel .mp-item:hover { border-color: #E7B7C6; }
+#matpanel .mp-item.on { border-color: #C9466E; box-shadow: 0 0 0 3px rgba(201,70,110,.18); }
+#matpanel .mp-item canvas { width: 40px; height: 40px; display: block; }
+#matpanel .mp-item b { display: block; font-size: 14px; line-height: 1.1; }
+#matpanel .mp-item small { display: block; font-size: 11px; line-height: 1.25; color: #8A7F90; font-weight: 600; }
+#matpanel .mp-bgs { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
+#matpanel .mp-bg { display: grid; gap: 4px; justify-items: center; cursor: pointer; background: #fff; border: 2px solid #ECE3D8; border-radius: 12px; padding: 6px 4px;
+  font-family: inherit; font-weight: 700; font-size: 10.5px; line-height: 1.15; color: inherit; text-align: center; }
+#matpanel .mp-bg i { display: block; width: 100%; aspect-ratio: 3/2; border-radius: 7px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+#matpanel .mp-bg.on { border-color: #C9466E; box-shadow: 0 0 0 3px rgba(201,70,110,.18); }
+#matpanel .mp-note { margin: 12px 0 0; font-size: 11px; color: #8A6A55; }
+
+/* board backdrop for non-flat strand materials (seamless 1024 tile shown at ~300 css px) */
+.matbg { position: absolute; inset: 0; pointer-events: none; }
+
+#matpanel .mp-eyebrow { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #6B5E73; }
+#matpanel .mp-h1 { margin: 2px 0 6px; font-size: 34px; line-height: 1; color: #1F1A26; }
+#matpanel .mp-h1 em { font-style: normal; color: #C9466E; }
+#matpanel .mp-lede { margin: 0 0 14px; font-size: 13px; line-height: 1.45; color: #5E5466; font-weight: 600; }
+#matpanel h3 { margin: 18px 0 8px; }
+#matpanel .mp-how { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+#matpanel .mp-how li { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; background: #fff; border: 1.5px solid #ECE3D8; border-radius: 12px; padding: 8px 10px; font-size: 12.5px; line-height: 1.35; font-weight: 600; }
+#matpanel .mp-how li > b { width: 24px; height: 24px; border-radius: 50%; background: #C9466E; color: #fff; display: grid; place-items: center; font-size: 12px; }
+#matpanel .mp-tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; margin: 6px 0; }
+#matpanel .mp-tile { background: #fff; border: 1.5px solid #ECE3D8; border-radius: 12px; padding: 6px 8px; }
+#matpanel .mp-tile small { display: block; font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: #8A7F90; }
+#matpanel .mp-tile b { display: block; font-size: 17px; color: #1F1A26; }
+#matpanel .mp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+#matpanel .mp-chip { background: #fff; border: 1.5px solid #E3D9CC; border-radius: 999px; padding: 6px 12px; font-family: inherit; font-weight: 700; font-size: 12px; color: #2A2433; cursor: pointer; }
+#matpanel .mp-chip:hover { border-color: #E7B7C6; }
+#matpanel .mp-chip:disabled { opacity: .45; cursor: default; }
+#matpanel .mp-tog::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #CFC6BB; margin-right: 6px; vertical-align: 1px; }
+#matpanel .mp-tog.on::before { background: #3BAA5C; }
+#matpanel .mp-small { padding: 4px 9px; font-size: 11px; }
+#matpanel .mp-sel { flex: 1; min-width: 0; border-radius: 999px; }
+#matpanel .mp-chart { background: #fff; border: 1.5px solid #ECE3D8; border-radius: 14px; padding: 8px 10px; margin: 6px 0; }
+#matpanel .mp-chart b { font-size: 12px; }
+#matpanel .mp-chart canvas { width: 100%; height: auto; display: block; cursor: crosshair; }
+#matpanel .mp-range { display: grid; grid-template-columns: 70px 1fr; align-items: center; font-size: 12px; margin: 4px 0; }
+#matpanel .mp-range input { accent-color: #C9466E; }
+#matpanel .mp-det summary { cursor: pointer; font-size: 12.5px; margin: 6px 0; }
+#matpanel .mp-row { display: grid; grid-template-columns: 54px 1fr; align-items: center; font-size: 12px; }
+#matpanel .mp-rules { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.45; font-weight: 600; color: #3F3746; }
+#matpanel .mp-rules li { margin-bottom: 6px; }
+#matpanel code { font-size: 11px; background: #F2ECE4; border-radius: 5px; padding: 1px 5px; color: #6B5E73; }
+
+/* progress fill: rounded reveal window + slowly sliding candy stripes (diagonal period 34 x sqrt2 = 48 px) */
+.clip { border-radius: 16px; }
+@keyframes pstripe { from { background-position: 0 0, 0 0; } to { background-position: 0 0, 48.08px 0; } }

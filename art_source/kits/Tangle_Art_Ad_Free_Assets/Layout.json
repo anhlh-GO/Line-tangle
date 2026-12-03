@@ -1,0 +1,591 @@
+{
+  "units": "design px; PNG intrinsic size may exceed slot size",
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "layouts": {
+    "01_Shop_Banner": {
+      "canvas_px_at_1x": [
+        687,
+        376
+      ],
+      "origin": "top-left",
+      "layers_in_draw_order": [
+        {
+          "file": "01_Full_Card_Frame_Blank.png",
+          "role": "skin",
+          "x": 9,
+          "y": 9,
+          "w": 665,
+          "h": 356,
+          "fit": "stretch",
+          "png_px": [
+            1330,
+            712
+          ]
+        },
+        {
+          "file": "02_Full_Inner_Violet_Field_Blank.png",
+          "role": "skin",
+          "x": 20,
+          "y": 20,
+          "w": 643,
+          "h": 328,
+          "fit": "stretch",
+          "png_px": [
+            1286,
+            656
+          ]
+        },
+        {
+          "file": "03_Bottom_Orange_Footer_Blank.png",
+          "role": "skin",
+          "x": 19,
+          "y": 247,
+          "w": 645,
+          "h": 99,
+          "fit": "stretch",
+          "png_px": [
+            1290,
+            198
+          ]
+        },
+        {
+          "file": "04_Center_Chest_Tile_Blank.png",
+          "role": "skin",
+          "x": 245,
+          "y": 38,
+          "w": 187,
+          "h": 196,
+          "fit": "stretch",
+          "png_px": [
+            374,
+            392
+          ]
+        },
+        {
+          "file": "05_Right_Top_Hint_Tile_Blank.png",
+          "role": "skin",
+          "x": 441,
+          "y": 41,
+          "w": 211,
+          "h": 91,
+          "fit": "stretch",
+          "png_px": [
+            422,
+            182
+          ]
+        },
+        {
+          "file": "06_Right_Bottom_Cut_Tile_Blank.png",
+          "role": "skin",
+          "x": 441,
+          "y": 135,
+          "w": 211,
+          "h": 92,
+          "fit": "stretch",
+          "png_px": [
+            422,
+            184
+          ]
+        },
+        {
+          "file": "07_Left_No_Ads_Glow_Halo.png",
+          "role": "fx",
+          "x": 14,
+          "y": 30,
+          "w": 247,
+          "h": 216,
+          "fit": "stretch",
+          "png_px": [
+            640,
+            640
+          ]
+        },
+        {
+          "file": "08_Left_No_Ads_Glow_Rays.png",
+          "role": "fx",
+          "x": 15,
+          "y": 31,
+          "w": 245,
+          "h": 216,
+          "fit": "stretch",
+          "png_px": [
+            640,
+            640
+          ]
+        },
+        {
+          "file": "09_Left_No_Ads_TV_Icon.png",
+          "role": "art",
+          "x": 58,
+          "y": 60,
+          "w": 156,
+          "h": 145,
+          "fit": "contain",
+          "png_px": [
+            414,
+            458
+          ]
+        },
+        {
+          "file": "10_Center_Reward_Coin_Chest_Icon.png",
+          "role": "art",
+          "x": 269,
+          "y": 53,
+          "w": 138,
+          "h": 136,
+          "fit": "contain",
+          "png_px": [
+            425,
+            427
+          ]
+        },
+        {
+          "file": "11_Center_Reward_Coin_Amount_Text.png",
+          "role": "text",
+          "x": 273,
+          "y": 185,
+          "w": 128,
+          "h": 52,
+          "fit": "contain",
+          "png_px": [
+            128,
+            52
+          ],
+          "text": "2,000"
+        },
+        {
+          "file": "12_Right_Top_Hint_Icon.png",
+          "role": "art",
+          "x": 456,
+          "y": 55,
+          "w": 55,
+          "h": 69,
+          "fit": "contain",
+          "png_px": [
+            279,
+            397
+          ]
+        },
+        {
+          "file": "13_Right_Top_Hint_Text.png",
+          "role": "text",
+          "x": 513,
+          "y": 67,
+          "w": 86,
+          "h": 44,
+          "fit": "contain",
+          "png_px": [
+            86,
+            44
+          ],
+          "text": "Hint"
+        },
+        {
+          "file": "14_Right_Top_Hint_Quantity_Text.png",
+          "role": "text",
+          "x": 589,
+          "y": 67,
+          "w": 59,
+          "h": 44,
+          "fit": "contain",
+          "png_px": [
+            59,
+            44
+          ],
+          "text": "×3"
+        },
+        {
+          "file": "15_Right_Bottom_Cut_Icon.png",
+          "role": "art",
+          "x": 453,
+          "y": 141,
+          "w": 67,
+          "h": 71,
+          "fit": "contain",
+          "png_px": [
+            408,
+            459
+          ]
+        },
+        {
+          "file": "16_Right_Bottom_Cut_Text.png",
+          "role": "text",
+          "x": 522,
+          "y": 156,
+          "w": 75,
+          "h": 45,
+          "fit": "contain",
+          "png_px": [
+            75,
+            45
+          ],
+          "text": "Cut"
+        },
+        {
+          "file": "17_Right_Bottom_Cut_Quantity_Text.png",
+          "role": "text",
+          "x": 588,
+          "y": 156,
+          "w": 60,
+          "h": 45,
+          "fit": "contain",
+          "png_px": [
+            60,
+            45
+          ],
+          "text": "×3"
+        },
+        {
+          "file": "18_Bottom_Left_Deal_Title_Text.png",
+          "role": "text",
+          "x": 44,
+          "y": 262,
+          "w": 336,
+          "h": 61,
+          "fit": "contain",
+          "png_px": [
+            336,
+            61
+          ],
+          "text": "Ad-Free Deal"
+        },
+        {
+          "file": "19_Bottom_Right_Price_Button_Blank.png",
+          "role": "skin",
+          "x": 411,
+          "y": 251,
+          "w": 244,
+          "h": 84,
+          "fit": "stretch",
+          "png_px": [
+            488,
+            168
+          ]
+        },
+        {
+          "file": "20_Bottom_Right_Price_Text.png",
+          "role": "text",
+          "x": 457,
+          "y": 266,
+          "w": 156,
+          "h": 54,
+          "fit": "contain",
+          "png_px": [
+            156,
+            54
+          ],
+          "text": "$14.99"
+        }
+      ]
+    },
+    "02_Purchase_Popup": {
+      "canvas_px_at_1x": [
+        760,
+        920
+      ],
+      "origin": "top-left",
+      "layers_in_draw_order": [
+        {
+          "file": "01_Center_Cream_Panel_Blank.png",
+          "role": "skin",
+          "x": 16,
+          "y": 89,
+          "w": 710,
+          "h": 814,
+          "fit": "stretch",
+          "png_px": [
+            1420,
+            1628
+          ]
+        },
+        {
+          "file": "02_Top_Title_Ribbon_Blank.png",
+          "role": "skin",
+          "x": 75,
+          "y": 11,
+          "w": 601,
+          "h": 132,
+          "fit": "stretch",
+          "png_px": [
+            438,
+            141
+          ]
+        },
+        {
+          "file": "03_Top_Center_Deal_Title_Text.png",
+          "role": "text",
+          "x": 192,
+          "y": 36,
+          "w": 380,
+          "h": 67,
+          "fit": "contain",
+          "png_px": [
+            380,
+            67
+          ],
+          "text": "Ad-Free Deal"
+        },
+        {
+          "file": "04_Top_Right_Close_Button_Blank.png",
+          "role": "skin",
+          "x": 644,
+          "y": 53,
+          "w": 106,
+          "h": 104,
+          "fit": "contain",
+          "png_px": [
+            249,
+            251
+          ]
+        },
+        {
+          "file": "05_Top_Right_Close_X_Icon.png",
+          "role": "skin",
+          "x": 673,
+          "y": 76,
+          "w": 50,
+          "h": 53,
+          "fit": "contain",
+          "png_px": [
+            175,
+            174
+          ]
+        },
+        {
+          "file": "06_Upper_Center_No_Ads_Glow_Halo.png",
+          "role": "fx",
+          "x": 183,
+          "y": 120,
+          "w": 377,
+          "h": 239,
+          "fit": "stretch",
+          "png_px": [
+            640,
+            640
+          ]
+        },
+        {
+          "file": "07_Upper_Center_No_Ads_Glow_Rays.png",
+          "role": "fx",
+          "x": 180,
+          "y": 120,
+          "w": 382,
+          "h": 240,
+          "fit": "stretch",
+          "png_px": [
+            640,
+            640
+          ]
+        },
+        {
+          "file": "08_Upper_Center_No_Ads_TV_Icon.png",
+          "role": "art",
+          "x": 264,
+          "y": 149,
+          "w": 210,
+          "h": 202,
+          "fit": "contain",
+          "png_px": [
+            414,
+            458
+          ]
+        },
+        {
+          "file": "09_Center_No_Ads_Benefit_Line_1_Text.png",
+          "role": "text",
+          "x": 169,
+          "y": 351,
+          "w": 412,
+          "h": 55,
+          "fit": "contain",
+          "png_px": [
+            412,
+            55
+          ],
+          "text": "Removes forced ads"
+        },
+        {
+          "file": "10_Center_No_Ads_Benefit_Line_2_Text.png",
+          "role": "text",
+          "x": 202,
+          "y": 398,
+          "w": 343,
+          "h": 52,
+          "fit": "contain",
+          "png_px": [
+            343,
+            52
+          ],
+          "text": "and banner ads."
+        },
+        {
+          "file": "11_Rewards_Left_Coin_Chest_Icon.png",
+          "role": "art",
+          "x": 96,
+          "y": 464,
+          "w": 151,
+          "h": 138,
+          "fit": "contain",
+          "png_px": [
+            425,
+            427
+          ]
+        },
+        {
+          "file": "12_Rewards_Middle_Hint_Icon.png",
+          "role": "art",
+          "x": 337,
+          "y": 489,
+          "w": 81,
+          "h": 101,
+          "fit": "contain",
+          "png_px": [
+            279,
+            397
+          ]
+        },
+        {
+          "file": "13_Rewards_Right_Cut_Icon.png",
+          "role": "art",
+          "x": 520,
+          "y": 471,
+          "w": 112,
+          "h": 124,
+          "fit": "contain",
+          "png_px": [
+            408,
+            459
+          ]
+        },
+        {
+          "file": "14_Rewards_Left_Coin_Amount_Text.png",
+          "role": "text",
+          "x": 74,
+          "y": 596,
+          "w": 107,
+          "h": 53,
+          "fit": "contain",
+          "png_px": [
+            107,
+            53
+          ],
+          "text": "2,000"
+        },
+        {
+          "file": "15_Rewards_Left_Coin_Unit_Text.png",
+          "role": "text",
+          "x": 172,
+          "y": 596,
+          "w": 104,
+          "h": 53,
+          "fit": "contain",
+          "png_px": [
+            104,
+            53
+          ],
+          "text": "coins"
+        },
+        {
+          "file": "16_Rewards_Middle_Hint_Text.png",
+          "role": "text",
+          "x": 317,
+          "y": 600,
+          "w": 83,
+          "h": 47,
+          "fit": "contain",
+          "png_px": [
+            83,
+            47
+          ],
+          "text": "Hint"
+        },
+        {
+          "file": "17_Rewards_Middle_Hint_Quantity_Text.png",
+          "role": "text",
+          "x": 393,
+          "y": 600,
+          "w": 58,
+          "h": 47,
+          "fit": "contain",
+          "png_px": [
+            58,
+            47
+          ],
+          "text": "×3"
+        },
+        {
+          "file": "18_Rewards_Right_Cut_Text.png",
+          "role": "text",
+          "x": 518,
+          "y": 597,
+          "w": 78,
+          "h": 51,
+          "fit": "contain",
+          "png_px": [
+            78,
+            51
+          ],
+          "text": "Cut"
+        },
+        {
+          "file": "19_Rewards_Right_Cut_Quantity_Text.png",
+          "role": "text",
+          "x": 587,
+          "y": 597,
+          "w": 60,
+          "h": 51,
+          "fit": "contain",
+          "png_px": [
+            60,
+            51
+          ],
+          "text": "×3"
+        },
+        {
+          "file": "20_Bottom_Demo_Notice_Text.png",
+          "role": "text",
+          "x": 145,
+          "y": 667,
+          "w": 454,
+          "h": 52,
+          "fit": "contain",
+          "png_px": [
+            454,
+            52
+          ],
+          "text": "Demo build: no real payment"
+        },
+        {
+          "file": "21_Bottom_Center_Price_Button_Blank.png",
+          "role": "skin",
+          "x": 200,
+          "y": 744,
+          "w": 338,
+          "h": 109,
+          "fit": "stretch",
+          "png_px": [
+            676,
+            218
+          ]
+        },
+        {
+          "file": "22_Bottom_Center_Price_Text.png",
+          "role": "text",
+          "x": 266,
+          "y": 764,
+          "w": 209,
+          "h": 66,
+          "fit": "contain",
+          "png_px": [
+            209,
+            66
+          ],
+          "text": "$14.99"
+        }
+      ]
+    }
+  }
+}

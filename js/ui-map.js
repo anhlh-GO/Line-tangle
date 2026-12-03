@@ -35,6 +35,13 @@ window.UIMAP = {
     'set.panelFace':    { fit: 'css', css: { background: 'linear-gradient(#2E8DFF, #1A6FE6 45%, #1460D6)', borderRadius: '60px', boxShadow: 'inset 0 0 0 10px #0E4FB8, inset 0 18px 0 10px rgba(255,255,255,.10)' } },
     'set.plaqueRim':    { fit: 'css', css: { background: 'linear-gradient(#FFF9EE, #E9D3B2)', borderRadius: '48px', boxShadow: '0 8px 0 rgba(10,40,110,.45)' } },
     'set.plaqueFace':   { fit: 'css', css: { background: 'linear-gradient(#3C7BFF, #1F55E0 55%, #1440BE)', borderRadius: '38px', boxShadow: 'inset 0 -12px 0 #0F35A0, inset 0 8px 0 rgba(255,255,255,.22)' } },
+    // Level Complete overlay (Tangle_Art_Level_Complete_Assets); decorations ignore input
+    'vic.rays':         { sprite: 'Victory/Victory_Gold_Rays', fit: 'contain', fallback: { bg: 'radial-gradient(closest-side, rgba(255,214,90,.6), transparent)' } },
+    'vic.pennant':      { sprite: 'Victory/Victory_Corner_Pennant', fit: 'contain', fallback: { bg: '#1F55E0' } },
+    'vic.bunting':      { sprite: 'Victory/Victory_Side_Bunting', fit: 'contain', fallback: {} },
+    'vic.header':       { sprite: 'Victory/Victory_Header_EN', fit: 'contain', fallback: { text: 'LEVEL COMPLETE!' } },
+    'vic.coins':        { sprite: 'Victory/Victory_Coins', fit: 'contain', fallback: { text: '🪙' } },
+    'vic.continue':     { sprite: 'Victory/Victory_Continue_EN', fit: 'contain', fallback: { bg: '#4CC21A', radius: '70px', text: 'Continue' } },
     'face.teal':        { fit: 'face', top: '#3AD8D1', bottom: '#00AFA9', edge: '#007F7A', bevel: '#008C87', fallback: { bg: '#00AFA9', radius: '24px' } },
     'face.grey':        { fit: 'face', top: '#D0D0D0', bottom: '#AFAFAF', edge: '#868686', bevel: '#929292', fallback: { bg: '#AFAFAF', radius: '24px' } },
     // backgrounds (edge threads only on Home / Shop)
@@ -83,8 +90,22 @@ window.UIMAP = {
     'shop.card':        { sprite: 'Shop/Center_Coin_Card_Blank', fit: 'slice', slice: [0.22, 0.22, 0.22, 0.22], fallback: { bg: '#FFF3E4', radius: '44px' } },
     'booster.tile':     { sprite: 'Gameplay/Bottom_Booster_Button_Blank', fit: 'stretch', fallback: { bg: '#FFF3E4', radius: '44px' } },
     'badge':            { sprite: 'Gameplay/Bottom_Booster_Badge_Blank', fit: 'contain', fallback: { bg: '#E95650', radius: '50%' } },
-    'progress.track':   { sprite: 'Gameplay/Top_Progress_Track_Blank', fit: 'slice', slice: [0.45, 0.06, 0.45, 0.06], fallback: { bg: '#D9D4CF', radius: '11px' } },
-    'progress.fill':    { sprite: 'Gameplay/Top_Progress_Fill_Orange', fit: 'slice', slice: [0.45, 0.06, 0.45, 0.06], fallback: { bg: '#F7831F', radius: '7px' } },
+    // progress bar: chunky pill drawn in css (sand groove + candy-pink striped fill that slowly slides); give a skin a sprite to use art
+    'progress.track':   { fit: 'css', css: { background: 'linear-gradient(#E3CFAF, #EFE0C6 60%, #F4E8D3)', borderRadius: '22px',
+                          boxShadow: 'inset 0 4px 5px rgba(130,90,40,.28), inset 0 -2px 0 rgba(255,255,255,.6), 0 2px 0 rgba(255,255,255,.7)' } },
+    'progress.fill':    { fit: 'css', css: { background: 'linear-gradient(rgba(255,255,255,.42), rgba(255,255,255,.08) 45%, rgba(0,0,0,0) 60%, rgba(120,20,50,.14)), repeating-linear-gradient(-45deg, #F07795 0 17px, #DC4C72 17px 34px)',
+                          backgroundSize: '100% 100%, 48.08px 48.08px',   // stripes tile in a square = one diagonal period, so the seam never shows (any width, while sliding)
+                          borderRadius: '16px', boxShadow: 'inset 0 -3px 0 rgba(150,30,60,.3), inset 0 2px 0 rgba(255,255,255,.35)', animation: 'pstripe 1.2s linear infinite' } },
+    // yarn progress bar (dev option): knitted groove, a pink twisted-rope fill (seamless row 8 of Themes/rope-strip) and a pink
+    // yarn ball riding the tip (cell 8 of Themes/ball-rope). Same css keys as the normal skins so a live swap leaves nothing behind.
+    'progress.track.yarn': { fit: 'css', css: { background: '#F1E3CD url(assets/art/Materials/Yarn/Yarn_Board_Knit.png) 0 0 / 150px 150px repeat', borderRadius: '22px',
+                          boxShadow: 'inset 0 4px 6px rgba(120,80,40,.32), inset 0 -2px 0 rgba(255,255,255,.55), 0 2px 0 rgba(255,255,255,.7)' } },
+    'progress.fill.yarn':  { fit: 'css', css: { background: 'url(assets/art/Themes/rope-strip.webp) 0 -256px repeat-x', backgroundSize: '268.5px 320px',
+                          borderRadius: '16px', boxShadow: 'none', animation: 'none' } },
+    // rope progress bar (dev option): the user's pink twisted-rope picture, cut to a seamless 3-twist tile (457 x 128, Gameplay/Progress_Yarn_Fill)
+    'progress.fill.rope':  { fit: 'css', css: { background: 'url(assets/art/Gameplay/Progress_Yarn_Fill.png) 0 50% repeat-x', backgroundSize: '114.25px 32px',
+                          borderRadius: '16px', boxShadow: 'none', animation: 'none' } },
+    'pbar.ball':           { fit: 'css', css: { background: 'url(assets/art/Themes/ball-rope.webp) -448px 0 / 560px 56px no-repeat' } },
     'home.dailyPlate':  { sprite: 'Home/Left_Daily_Label_Blank', fit: 'slice', slice: [0.45, 0.25, 0.45, 0.25], fallback: { bg: '#FFF3E4', radius: '36px' } },
     'home.noAdsPlate':  { sprite: 'Home/Right_No_Ads_Badge_Blank', fit: 'slice', slice: [0.45, 0.3, 0.45, 0.3], fallback: { bg: '#E23B33', radius: '36px' } },
     // level nodes: ONE enamel-piece construction (uikit disk(): ivory rim, darker base showing ~5% along the bottom, domed face
@@ -145,11 +166,11 @@ window.UIMAP = {
     'pill.icon':           ['pill', [12, 9, 82, 82]],
     'pill.value':          ['pill', [100, 16, 200, 68], null, null, { size: 46 }],
     'pill.plus':           ['pill', [310, 14, 72, 72], null, 'button.plus'],
-    'home.daily':          ['screen', [24, 174, 164, 166], 'top'],
-    'home.noAds':          ['screen', [892, 174, 164, 166], 'top'],
-    'activity.icon':       ['activity', [39, 0, 86, 90]],
-    'activity.plate':      ['activity', [0, 90, 164, 72]],
-    'activity.caption':    ['activity', [5, 96, 154, 59], null, null, { size: 28 }],
+    'home.daily':          ['screen', [14, 170, 200, 196], 'top'],          // labels 37 units = 13.4 px at a 390 px phone
+    'home.noAds':          ['screen', [866, 170, 200, 196], 'top'],
+    'activity.icon':       ['activity', [57, 0, 86, 90]],
+    'activity.plate':      ['activity', [0, 88, 200, 100]],
+    'activity.caption':    ['activity', [6, 96, 188, 84], null, null, { size: 37 }],
     'home.node':           ['screen', [540, 0, 0, 0], 'band'],          // centres x=540, y=282/552/824/1096/1366 (band 128..CTA top)
     'home.cta':            ['screen', [324, 1508, 432, 136], 'bottom', 'face.lime', { radius: 42, size: 48 }],  // same width, +12 height (lower edge); label on the 124 raised face
     // ---- 03/04 Shop (rebuilt to the approved demo; js/main.js > buildShop reads these) ----
@@ -175,10 +196,11 @@ window.UIMAP = {
     'game.wallet':         ['screen', [38, 41, 270, 88], 'top', 'pill.cream'],   // wallet, level pill and gear share centre y=85 and height 88
     'game.level':          ['screen', [368, 41, 344, 88], 'top', 'pill.cream'],
     'game.settings':       ['screen', [944, 36, 98, 98], 'top', 'button.round'],
-    'game.track':          ['screen', [72, 302, 936, 22], 'top', 'progress.track'],
-    'game.fill':           ['screen', [76, 306, 928, 14], 'top', 'progress.fill'],
+    'game.track':          ['screen', [64, 292, 952, 44], 'top', 'progress.track'],
+    'game.fill':           ['screen', [70, 298, 940, 32], 'top', 'progress.fill'],
     'game.cutPrompt':      ['screen', [210, 350, 660, 72], 'top'],
-    'game.board':          ['screen', [72, 432, 936, 1100], 'fill'],    // fit with 28 inner padding
+    'game.board':          ['screen', [24, 432, 1032, 1100], 'fill'],   // whole puzzle (incl. endpoints) fitted with one uniform scale
+    'game.cutBar':         ['screen', [150, 1544, 780, 84], 'bottom'],     // Cut mode prompt, directly above the booster row
     'game.hint':           ['screen', [332, 1644, 184, 184], 'bottom', 'face.cream', { radius: 24 }],
     'game.cut':            ['screen', [564, 1644, 184, 184], 'bottom', 'face.cream', { radius: 24 }],
     'booster.icon':        ['booster', [46, 16, 92, 92]],

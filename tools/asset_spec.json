@@ -1,0 +1,1956 @@
+{
+ "AdFree/01_Shop_Banner/01_Full_Card_Frame_Blank.png": {
+  "w": 1330,
+  "h": 712,
+  "bbox": [
+   0,
+   0,
+   1330,
+   710
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 665×356 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/01_Shop_Banner/02_Full_Inner_Violet_Field_Blank.png": {
+  "w": 1286,
+  "h": 656,
+  "bbox": [
+   0,
+   0,
+   1286,
+   656
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 643×328 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/01_Shop_Banner/03_Bottom_Orange_Footer_Blank.png": {
+  "w": 1290,
+  "h": 198,
+  "bbox": [
+   0,
+   0,
+   1290,
+   198
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 645×99 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/01_Shop_Banner/04_Center_Chest_Tile_Blank.png": {
+  "w": 374,
+  "h": 392,
+  "bbox": [
+   0,
+   2,
+   374,
+   390
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 187×196 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/01_Shop_Banner/05_Right_Top_Hint_Tile_Blank.png": {
+  "w": 422,
+  "h": 182,
+  "bbox": [
+   0,
+   2,
+   422,
+   180
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 211×91 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/01_Shop_Banner/06_Right_Bottom_Cut_Tile_Blank.png": {
+  "w": 422,
+  "h": 184,
+  "bbox": [
+   0,
+   2,
+   422,
+   182
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 211×92 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/01_Shop_Banner/07_Left_No_Ads_Glow_Halo.png": {
+  "w": 640,
+  "h": 640,
+  "bbox": [
+   61,
+   61,
+   579,
+   579
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 247×216 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/01_Shop_Banner/08_Left_No_Ads_Glow_Rays.png": {
+  "w": 640,
+  "h": 640,
+  "bbox": [
+   13,
+   13,
+   627,
+   627
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 245×216 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/01_Shop_Banner/09_Left_No_Ads_TV_Icon.png": {
+  "w": 414,
+  "h": 458,
+  "bbox": [
+   6,
+   5,
+   409,
+   452
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 156×145 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/10_Center_Reward_Coin_Chest_Icon.png": {
+  "w": 425,
+  "h": 427,
+  "bbox": [
+   6,
+   5,
+   420,
+   422
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 138×136 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/11_Center_Reward_Coin_Amount_Text.png": {
+  "w": 128,
+  "h": 52,
+  "bbox": [
+   11,
+   8,
+   119,
+   43
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 128×52 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/12_Right_Top_Hint_Icon.png": {
+  "w": 279,
+  "h": 397,
+  "bbox": [
+   5,
+   6,
+   274,
+   392
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 55×69 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/13_Right_Top_Hint_Text.png": {
+  "w": 86,
+  "h": 44,
+  "bbox": [
+   9,
+   8,
+   76,
+   37
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 86×44 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/14_Right_Top_Hint_Quantity_Text.png": {
+  "w": 59,
+  "h": 44,
+  "bbox": [
+   8,
+   9,
+   50,
+   37
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 59×44 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/15_Right_Bottom_Cut_Icon.png": {
+  "w": 408,
+  "h": 459,
+  "bbox": [
+   5,
+   6,
+   402,
+   453
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 67×71 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/16_Right_Bottom_Cut_Text.png": {
+  "w": 75,
+  "h": 45,
+  "bbox": [
+   6,
+   8,
+   67,
+   36
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 75×45 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/17_Right_Bottom_Cut_Quantity_Text.png": {
+  "w": 60,
+  "h": 45,
+  "bbox": [
+   9,
+   8,
+   51,
+   36
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 60×45 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/18_Bottom_Left_Deal_Title_Text.png": {
+  "w": 336,
+  "h": 61,
+  "bbox": [
+   11,
+   8,
+   321,
+   49
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 336×61 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/01_Shop_Banner/19_Bottom_Right_Price_Button_Blank.png": {
+  "w": 488,
+  "h": 168,
+  "bbox": [
+   0,
+   0,
+   488,
+   166
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 244×84 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/01_Shop_Banner/20_Bottom_Right_Price_Text.png": {
+  "w": 156,
+  "h": 54,
+  "bbox": [
+   9,
+   7,
+   149,
+   49
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 156×54 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/01_Center_Cream_Panel_Blank.png": {
+  "w": 1420,
+  "h": 1628,
+  "bbox": [
+   0,
+   0,
+   1420,
+   1626
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 710×814 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/02_Purchase_Popup/02_Top_Title_Ribbon_Blank.png": {
+  "w": 438,
+  "h": 141,
+  "bbox": [
+   6,
+   6,
+   432,
+   135
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 601×132 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/02_Purchase_Popup/03_Top_Center_Deal_Title_Text.png": {
+  "w": 380,
+  "h": 67,
+  "bbox": [
+   9,
+   10,
+   371,
+   57
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 380×67 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/04_Top_Right_Close_Button_Blank.png": {
+  "w": 249,
+  "h": 251,
+  "bbox": [
+   6,
+   6,
+   243,
+   245
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 106×104 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/05_Top_Right_Close_X_Icon.png": {
+  "w": 175,
+  "h": 174,
+  "bbox": [
+   3,
+   4,
+   171,
+   170
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 50×53 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/06_Upper_Center_No_Ads_Glow_Halo.png": {
+  "w": 640,
+  "h": 640,
+  "bbox": [
+   61,
+   61,
+   579,
+   579
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 377×239 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/02_Purchase_Popup/07_Upper_Center_No_Ads_Glow_Rays.png": {
+  "w": 640,
+  "h": 640,
+  "bbox": [
+   13,
+   13,
+   627,
+   627
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 382×240 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/02_Purchase_Popup/08_Upper_Center_No_Ads_TV_Icon.png": {
+  "w": 414,
+  "h": 458,
+  "bbox": [
+   6,
+   5,
+   409,
+   452
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 210×202 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/09_Center_No_Ads_Benefit_Line_1_Text.png": {
+  "w": 412,
+  "h": 55,
+  "bbox": [
+   9,
+   12,
+   402,
+   43
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 412×55 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/10_Center_No_Ads_Benefit_Line_2_Text.png": {
+  "w": 343,
+  "h": 52,
+  "bbox": [
+   12,
+   9,
+   330,
+   40
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 343×52 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/11_Rewards_Left_Coin_Chest_Icon.png": {
+  "w": 425,
+  "h": 427,
+  "bbox": [
+   6,
+   5,
+   420,
+   422
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 151×138 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/12_Rewards_Middle_Hint_Icon.png": {
+  "w": 279,
+  "h": 397,
+  "bbox": [
+   5,
+   6,
+   274,
+   392
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 81×101 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/13_Rewards_Right_Cut_Icon.png": {
+  "w": 408,
+  "h": 459,
+  "bbox": [
+   5,
+   6,
+   402,
+   453
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "note": "Lớp Ad-Free, hiện 112×124 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/14_Rewards_Left_Coin_Amount_Text.png": {
+  "w": 107,
+  "h": 53,
+  "bbox": [
+   10,
+   12,
+   97,
+   42
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 107×53 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/15_Rewards_Left_Coin_Unit_Text.png": {
+  "w": 104,
+  "h": 53,
+  "bbox": [
+   8,
+   10,
+   93,
+   37
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 104×53 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/16_Rewards_Middle_Hint_Text.png": {
+  "w": 83,
+  "h": 47,
+  "bbox": [
+   9,
+   6,
+   77,
+   33
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 83×47 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/17_Rewards_Middle_Hint_Quantity_Text.png": {
+  "w": 58,
+  "h": 47,
+  "bbox": [
+   10,
+   8,
+   49,
+   33
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 58×47 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/18_Rewards_Right_Cut_Text.png": {
+  "w": 78,
+  "h": 51,
+  "bbox": [
+   12,
+   11,
+   68,
+   36
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 78×51 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/19_Rewards_Right_Cut_Quantity_Text.png": {
+  "w": 60,
+  "h": 51,
+  "bbox": [
+   9,
+   11,
+   49,
+   36
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 60×51 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/20_Bottom_Demo_Notice_Text.png": {
+  "w": 454,
+  "h": 52,
+  "bbox": [
+   13,
+   10,
+   443,
+   40
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 454×52 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "AdFree/02_Purchase_Popup/21_Bottom_Center_Price_Button_Blank.png": {
+  "w": 676,
+  "h": 218,
+  "bbox": [
+   0,
+   0,
+   676,
+   216
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "note": "Lớp Ad-Free, hiện 338×109 đơn vị",
+  "fit_tool": "stretch-bbox"
+ },
+ "AdFree/02_Purchase_Popup/22_Bottom_Center_Price_Text.png": {
+  "w": 209,
+  "h": 66,
+  "bbox": [
+   22,
+   7,
+   193,
+   58
+  ],
+  "alpha": true,
+  "mode": "livetext",
+  "note": "Lớp Ad-Free, hiện 209×66 đơn vị",
+  "fit_tool": "contain-bbox"
+ },
+ "Effects/Star_Gloss.png": {
+  "w": 256,
+  "h": 256,
+  "bbox": [
+   0,
+   7,
+   256,
+   249
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Effects/Star_Yarn.png": {
+  "w": 256,
+  "h": 256,
+  "bbox": [
+   0,
+   4,
+   256,
+   252
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Gameplay/Background_Cream_Full.png": {
+  "w": 492,
+  "h": 774,
+  "bbox": [
+   0,
+   0,
+   492,
+   774
+  ],
+  "alpha": true,
+  "mode": "cover",
+  "skins": [
+   "bg.game"
+  ],
+  "fit_tool": "cover-full"
+ },
+ "Gameplay/Background_Plain_Cream.png": {
+  "w": 572,
+  "h": 854,
+  "bbox": [
+   13,
+   11,
+   560,
+   842
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Gameplay/Bottom_Booster_Badge_Blank.png": {
+  "w": 286,
+  "h": 296,
+  "bbox": [
+   7,
+   9,
+   279,
+   292
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "badge"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Gameplay/Bottom_Booster_Button_Blank.png": {
+  "w": 544,
+  "h": 550,
+  "bbox": [
+   7,
+   8,
+   538,
+   544
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "skins": [
+   "booster.tile"
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Gameplay/Bottom_Left_Hint_Icon.png": {
+  "w": 370,
+  "h": 514,
+  "bbox": [
+   6,
+   6,
+   362,
+   506
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.hint"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Gameplay/Bottom_Right_Cut_Icon.png": {
+  "w": 486,
+  "h": 528,
+  "bbox": [
+   8,
+   8,
+   480,
+   522
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.cut"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Gameplay/Center_Red_Gameplay_Cord.png": {
+  "w": 786,
+  "h": 328,
+  "bbox": [
+   11,
+   12,
+   774,
+   315
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Gameplay/Top_Heart_Empty.png": {
+  "w": 526,
+  "h": 456,
+  "bbox": [
+   11,
+   11,
+   514,
+   444
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.heartEmpty"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Gameplay/Top_Heart_Full.png": {
+  "w": 536,
+  "h": 476,
+  "bbox": [
+   12,
+   11,
+   525,
+   463
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.heart"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Gameplay/Top_Progress_Fill_Orange.png": {
+  "w": 788,
+  "h": 102,
+  "bbox": [
+   11,
+   13,
+   777,
+   89
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "progress.fill"
+  ],
+  "slice_px": [
+   46,
+   47,
+   46,
+   47
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Gameplay/Top_Progress_Track_Blank.png": {
+  "w": 784,
+  "h": 100,
+  "bbox": [
+   11,
+   12,
+   771,
+   89
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "progress.track"
+  ],
+  "slice_px": [
+   45,
+   47,
+   45,
+   47
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Gameplay/Top_Right_Settings_Button_Blank.png": {
+  "w": 408,
+  "h": 414,
+  "bbox": [
+   4,
+   6,
+   400,
+   406
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "button.round"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Gameplay/Top_Right_Settings_Icon.png": {
+  "w": 434,
+  "h": 430,
+  "bbox": [
+   4,
+   7,
+   425,
+   424
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "glyph.gear"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Home/Background_Thread_Full.png": {
+  "w": 490,
+  "h": 510,
+  "bbox": [
+   0,
+   0,
+   490,
+   510
+  ],
+  "alpha": true,
+  "mode": "cover",
+  "skins": [
+   "bg.home"
+  ],
+  "fit_tool": "cover-full"
+ },
+ "Home/Background_Thread_Theme.png": {
+  "w": 562,
+  "h": 858,
+  "bbox": [
+   12,
+   12,
+   551,
+   845
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Home/Center_Golden_Cord_Segment.png": {
+  "w": 330,
+  "h": 572,
+  "bbox": [
+   13,
+   12,
+   317,
+   558
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Home/Center_Node_Completed_Blue.png": {
+  "w": 504,
+  "h": 502,
+  "bbox": [
+   13,
+   13,
+   492,
+   490
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Home/Center_Node_Current_Green.png": {
+  "w": 502,
+  "h": 504,
+  "bbox": [
+   12,
+   13,
+   490,
+   491
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Home/Center_Node_Future_Gray.png": {
+  "w": 504,
+  "h": 500,
+  "bbox": [
+   13,
+   11,
+   492,
+   488
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Home/Left_Daily_Challenge_Icon.png": {
+  "w": 422,
+  "h": 530,
+  "bbox": [
+   14,
+   14,
+   409,
+   516
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.daily"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Home/Left_Daily_Label_Blank.png": {
+  "w": 786,
+  "h": 350,
+  "bbox": [
+   13,
+   12,
+   773,
+   339
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "home.dailyPlate"
+  ],
+  "slice_px": [
+   158,
+   196,
+   158,
+   196
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Home/Right_No_Ads_Badge_Blank.png": {
+  "w": 674,
+  "h": 402,
+  "bbox": [
+   11,
+   12,
+   663,
+   391
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "home.noAdsPlate"
+  ],
+  "slice_px": [
+   181,
+   202,
+   181,
+   202
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Home/Right_No_Ads_TV_Icon.png": {
+  "w": 494,
+  "h": 512,
+  "bbox": [
+   12,
+   11,
+   482,
+   500
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Home/Right_No_Ads_TV_Icon_AD.png": {
+  "w": 494,
+  "h": 512,
+  "bbox": [
+   12,
+   11,
+   482,
+   500
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.tvNoAds"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Materials/Button/Button_Base.png": {
+  "w": 512,
+  "h": 512,
+  "bbox": [
+   36,
+   36,
+   476,
+   476
+  ],
+  "alpha": true,
+  "mode": "yarnball",
+  "fit_tool": "contain-bbox"
+ },
+ "Materials/Button/Button_Board_Linen.png": {
+  "w": 1024,
+  "h": 1024,
+  "bbox": [
+   0,
+   0,
+   1024,
+   1024
+  ],
+  "alpha": false,
+  "mode": "cover",
+  "fit_tool": "cover-full"
+ },
+ "Materials/Button/Button_Strand.png": {
+  "w": 512,
+  "h": 128,
+  "bbox": [
+   0,
+   15,
+   512,
+   112
+  ],
+  "alpha": true,
+  "mode": "tile",
+  "fit_tool": "stretch-full"
+ },
+ "Materials/Button/Button_Thread_X.png": {
+  "w": 512,
+  "h": 512,
+  "bbox": [
+   198,
+   202,
+   318,
+   321
+  ],
+  "alpha": true,
+  "mode": "yarnball",
+  "fit_tool": "contain-bbox"
+ },
+ "Materials/Yarn/Yarn_Ball_Shading.png": {
+  "w": 512,
+  "h": 512,
+  "bbox": [
+   37,
+   38,
+   475,
+   475
+  ],
+  "alpha": true,
+  "mode": "yarnball",
+  "fit_tool": "contain-bbox"
+ },
+ "Materials/Yarn/Yarn_Ball_Wraps.png": {
+  "w": 512,
+  "h": 512,
+  "bbox": [
+   36,
+   36,
+   476,
+   476
+  ],
+  "alpha": true,
+  "mode": "yarnball",
+  "fit_tool": "contain-bbox"
+ },
+ "Materials/Yarn/Yarn_Board_Knit.png": {
+  "w": 1024,
+  "h": 1024,
+  "bbox": [
+   0,
+   0,
+   1024,
+   1024
+  ],
+  "alpha": false,
+  "mode": "cover",
+  "fit_tool": "cover-full"
+ },
+ "Materials/Yarn/Yarn_Cord_Gold_Tile.png": {
+  "w": 512,
+  "h": 128,
+  "bbox": [
+   0,
+   4,
+   512,
+   123
+  ],
+  "alpha": true,
+  "mode": "tile",
+  "fit_tool": "stretch-full"
+ },
+ "Materials/Yarn/Yarn_Strand_Tile.png": {
+  "w": 512,
+  "h": 128,
+  "bbox": [
+   0,
+   5,
+   512,
+   122
+  ],
+  "alpha": true,
+  "mode": "tile",
+  "fit_tool": "stretch-full"
+ },
+ "Navigation/Bottom_Tray_Blank.png": {
+  "w": 845,
+  "h": 252,
+  "bbox": [
+   4,
+   4,
+   842,
+   248
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "nav.tray"
+  ],
+  "slice_px": [
+   88,
+   101,
+   88,
+   101
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Navigation/Center_Home_Icon.png": {
+  "w": 558,
+  "h": 466,
+  "bbox": [
+   12,
+   11,
+   546,
+   454
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.navHome"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Navigation/Disabled_Tab_Blank.png": {
+  "w": 602,
+  "h": 458,
+  "bbox": [
+   14,
+   13,
+   590,
+   445
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "nav.disabled"
+  ],
+  "slice_px": [
+   137,
+   138,
+   137,
+   138
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Navigation/Left_Shop_Icon.png": {
+  "w": 580,
+  "h": 476,
+  "bbox": [
+   12,
+   13,
+   568,
+   464
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.navShop"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Navigation/Right_Lock_Icon.png": {
+  "w": 394,
+  "h": 496,
+  "bbox": [
+   13,
+   11,
+   381,
+   482
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.navLock"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Navigation/Selected_Tab_Blank.png": {
+  "w": 594,
+  "h": 450,
+  "bbox": [
+   14,
+   11,
+   582,
+   437
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "nav.selected"
+  ],
+  "slice_px": [
+   125,
+   121,
+   125,
+   121
+  ],
+  "trim": [
+   10,
+   10,
+   586,
+   434
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Settings/Bottom_Quit_Button_Blank.png": {
+  "w": 572,
+  "h": 248,
+  "bbox": [
+   8,
+   6,
+   568,
+   239
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "button.coral"
+  ],
+  "slice_px": [
+   104,
+   103,
+   117,
+   103
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Settings/Bottom_Restart_Arrow_Icon.png": {
+  "w": 438,
+  "h": 414,
+  "bbox": [
+   6,
+   4,
+   431,
+   407
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.restart"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Settings/Center_Modal_Background.png": {
+  "w": 732,
+  "h": 846,
+  "bbox": [
+   12,
+   12,
+   720,
+   833
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "modal.body"
+  ],
+  "slice_px": [
+   161,
+   154,
+   169,
+   154
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Settings/Center_Popup_Panel_Blank.png": {
+  "w": 712,
+  "h": 490,
+  "bbox": [
+   12,
+   12,
+   700,
+   478
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Settings/Middle_ADS_Off_Track.png": {
+  "w": 572,
+  "h": 304,
+  "bbox": [
+   12,
+   13,
+   558,
+   291
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "toggle.off"
+  ],
+  "slice_px": [
+   137,
+   143,
+   137,
+   143
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Settings/Middle_ADS_On_Track.png": {
+  "w": 572,
+  "h": 304,
+  "bbox": [
+   14,
+   13,
+   559,
+   291
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "toggle.on"
+  ],
+  "slice_px": [
+   137,
+   143,
+   137,
+   143
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Settings/Middle_ADS_Row_Blank.png": {
+  "w": 540,
+  "h": 280,
+  "bbox": [
+   7,
+   4,
+   533,
+   274
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "row.ads"
+  ],
+  "slice_px": [
+   84,
+   92,
+   84,
+   92
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Settings/Middle_ADS_Toggle_Knob.png": {
+  "w": 406,
+  "h": 418,
+  "bbox": [
+   14,
+   12,
+   394,
+   405
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "toggle.knob"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Settings/Middle_Off_Button_Blank.png": {
+  "w": 496,
+  "h": 490,
+  "bbox": [
+   12,
+   12,
+   484,
+   478
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "skins": [
+   "tile.off"
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Settings/Middle_On_Button_Blank.png": {
+  "w": 484,
+  "h": 490,
+  "bbox": [
+   12,
+   12,
+   472,
+   477
+  ],
+  "alpha": true,
+  "mode": "stretch",
+  "skins": [
+   "tile.on"
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Settings/Toggle_Off_Slash.png": {
+  "w": 462,
+  "h": 460,
+  "bbox": [
+   13,
+   11,
+   450,
+   449
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "tile.slash"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Settings/Top_Center_Sound_Icon.png": {
+  "w": 468,
+  "h": 396,
+  "bbox": [
+   14,
+   13,
+   454,
+   382
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.sound"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Settings/Top_Left_Music_Icon.png": {
+  "w": 398,
+  "h": 432,
+  "bbox": [
+   12,
+   13,
+   384,
+   419
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.music"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Settings/Top_Right_Vibration_Icon.png": {
+  "w": 488,
+  "h": 446,
+  "bbox": [
+   14,
+   12,
+   474,
+   431
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.vibe"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Settings/Top_Title_Ribbon_Blank.png": {
+  "w": 876,
+  "h": 282,
+  "bbox": [
+   13,
+   12,
+   864,
+   269
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "modal.ribbon"
+  ],
+  "slice_px": [
+   0,
+   175,
+   0,
+   175
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Shared/Bottom_Green_Button_Blank.png": {
+  "w": 716,
+  "h": 258,
+  "bbox": [
+   12,
+   13,
+   703,
+   246
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "button.green",
+   "shop.priceFace"
+  ],
+  "slice_px": [
+   116,
+   122,
+   121,
+   122
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Shared/Close_X_Icon.png": {
+  "w": 350,
+  "h": 348,
+  "bbox": [
+   6,
+   7,
+   342,
+   341
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "glyph.close"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shared/Top_Coin_Icon.png": {
+  "w": 464,
+  "h": 472,
+  "bbox": [
+   8,
+   8,
+   458,
+   466
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "icon.coin"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shared/Top_Level_Coin_Wallet_Blank.png": {
+  "w": 586,
+  "h": 224,
+  "bbox": [
+   8,
+   4,
+   578,
+   216
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "button.cream",
+   "pill.cream"
+  ],
+  "slice_px": [
+   96,
+   94,
+   103,
+   94
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Shared/Top_Plus_Button.png": {
+  "w": 478,
+  "h": 484,
+  "bbox": [
+   14,
+   13,
+   467,
+   471
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "button.plus"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shared/Top_Right_Red_Close_Button_Blank.png": {
+  "w": 498,
+  "h": 502,
+  "bbox": [
+   12,
+   13,
+   486,
+   490
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "button.close"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shop/Center_Ad_Free_Card_Blank.png": {
+  "w": 860,
+  "h": 616,
+  "bbox": [
+   12,
+   14,
+   848,
+   604
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "shop.offer"
+  ],
+  "slice_px": [
+   440,
+   200,
+   156,
+   200
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Shop/Center_Booster_Row_Blank.png": {
+  "w": 850,
+  "h": 370,
+  "bbox": [
+   13,
+   11,
+   838,
+   358
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "shop.boosterRow",
+   "shop.rewardInset"
+  ],
+  "slice_px": [
+   111,
+   119,
+   111,
+   119
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Shop/Center_Coin_Card_Blank.png": {
+  "w": 656,
+  "h": 662,
+  "bbox": [
+   12,
+   11,
+   645,
+   648
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "shop.card"
+  ],
+  "slice_px": [
+   146,
+   144,
+   146,
+   144
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Shop/Pack_10000_Coin_Chest_Icon.png": {
+  "w": 524,
+  "h": 508,
+  "bbox": [
+   12,
+   13,
+   512,
+   496
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "pack.10000"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shop/Pack_1000_Coin_Icon.png": {
+  "w": 498,
+  "h": 348,
+  "bbox": [
+   12,
+   13,
+   486,
+   335
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "pack.1000"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shop/Pack_100_Coin_Icon.png": {
+  "w": 378,
+  "h": 388,
+  "bbox": [
+   13,
+   11,
+   365,
+   375
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "pack.100"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shop/Pack_2000_Coin_Icon.png": {
+  "w": 600,
+  "h": 416,
+  "bbox": [
+   13,
+   13,
+   586,
+   403
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "pack.2000"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shop/Pack_300_Coin_Icon.png": {
+  "w": 458,
+  "h": 316,
+  "bbox": [
+   12,
+   12,
+   447,
+   302
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "pack.300"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shop/Pack_5000_Coin_Bag_Icon.png": {
+  "w": 524,
+  "h": 510,
+  "bbox": [
+   12,
+   13,
+   511,
+   497
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "pack.5000"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Shop/Top_Awning.png": {
+  "w": 832,
+  "h": 202,
+  "bbox": [
+   12,
+   13,
+   820,
+   189
+  ],
+  "alpha": true,
+  "mode": "lobes",
+  "skins": [
+   "shop.awning"
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Shop/Top_Header_Blank.png": {
+  "w": 860,
+  "h": 246,
+  "bbox": [
+   12,
+   11,
+   848,
+   235
+  ],
+  "alpha": true,
+  "mode": "slice",
+  "skins": [
+   "shop.header"
+  ],
+  "slice_px": [
+   0,
+   103,
+   0,
+   103
+  ],
+  "fit_tool": "stretch-bbox"
+ },
+ "Victory/Victory_Coins.png": {
+  "w": 252,
+  "h": 174,
+  "bbox": [
+   2,
+   2,
+   250,
+   172
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "vic.coins"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Victory/Victory_Continue_Button.png": {
+  "w": 550,
+  "h": 154,
+  "bbox": [
+   2,
+   2,
+   548,
+   152
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Victory/Victory_Continue_EN.png": {
+  "w": 550,
+  "h": 154,
+  "bbox": [
+   2,
+   2,
+   548,
+   152
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "vic.continue"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Victory/Victory_Corner_Pennant.png": {
+  "w": 148,
+  "h": 240,
+  "bbox": [
+   2,
+   2,
+   146,
+   238
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "vic.pennant"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Victory/Victory_Crown.png": {
+  "w": 320,
+  "h": 226,
+  "bbox": [
+   2,
+   2,
+   318,
+   224
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Victory/Victory_Gold_Rays.png": {
+  "w": 800,
+  "h": 800,
+  "bbox": [
+   57,
+   34,
+   729,
+   749
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "vic.rays"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Victory/Victory_Header_EN.png": {
+  "w": 900,
+  "h": 520,
+  "bbox": [
+   12,
+   19,
+   887,
+   512
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "vic.header"
+  ],
+  "fit_tool": "contain-bbox"
+ },
+ "Victory/Victory_Ribbon.png": {
+  "w": 880,
+  "h": 320,
+  "bbox": [
+   2,
+   3,
+   877,
+   317
+  ],
+  "alpha": true,
+  "mode": "unused",
+  "fit_tool": "contain-bbox"
+ },
+ "Victory/Victory_Side_Bunting.png": {
+  "w": 350,
+  "h": 155,
+  "bbox": [
+   2,
+   2,
+   348,
+   153
+  ],
+  "alpha": true,
+  "mode": "contain",
+  "skins": [
+   "vic.bunting"
+  ],
+  "fit_tool": "contain-bbox"
+ }
+}

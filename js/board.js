@@ -18,13 +18,14 @@ const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 const Board = (() => {
+  const DEV = /[?&](dev|preview)=1\b/.test(location.search);   // developer preview (material comparison tool)
   const BALL_R = 0.2, SWEEP = 0.2, SKIN = 0.1; // grazing contacts (<0.1 overlap) do not block: all 587 levels solvable (tools/solve.mjs)
   let cv, g, W = 0, H = 0, dpr = 1;
   let tapes = [], level = null, cam = { x: 0, y: 0, s: 50, fit: 50, minS: 10, maxS: 200 };
   let view = { x: 0, y: 0, w: 0, h: 0, pad: 0 }; // board viewport in screen px (set by the UI)
   let cutTarget = null; // line under the finger while choosing what to cut
   let fx = [], time = 0, opening = 0, hearts = 3, maxHearts = 3, busyEnd = false;
-  let hint = null, tutorial = null, frozen = false, cutMode = false;
+  let hint = null, tutorial = null, frozen = false, cutMode = false, lastCut = -1;
   const ev = {}; // callbacks: onTap, onHit, onRemoved, onWin, onHeartsOut, onProgress
   const ballCache = {};
   let shadowImg = null, splashImgs = [];
@@ -40,7 +41,7 @@ const Board = (() => {
   }
   function resize() {
     const r = cv.parentElement.getBoundingClientRect();
-    dpr = Math.min(2.5, devicePixelRatio || 1);
+    dpr = lowPower ? 1 : Math.min(2.5, devicePixelRatio || 1);
     W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr;
     cv.style.width = W + 'px'; cv.style.height = H + 'px';
     if (!view.w) Object.assign(view, { x: 0, y: 0, w: W, h: H });
@@ -94,7 +95,7 @@ const Board = (() => {
     tapes.forEach((t, i) => t.order = i);
     tapes.sort((a, b) => (b.z - a.z) || (a.order - b.order));
     opening = 0;
-    tutorial = L.tut || null;
+    tutorial = opts.tutorial === false ? null : (L.tut || null);
     fitCamera(true);
     emit('onProgress', 0, tapes.length);
   }
@@ -106,12 +107,16 @@ const Board = (() => {
     }
     return [x0, y0, x1, y1]; // endpoint radii are covered by view.pad
   }
+  let camMode = 'fit', camScale = 1.25;
   function fitCamera(reset) {
     const [x0, y0, x1, y1] = bounds();
     const aw = Math.max(50, view.w - 2 * view.pad), ah = Math.max(50, view.h - 2 * view.pad);
     const s = Math.min(aw / (x1 - x0), ah / (y1 - y0));
-    cam.fit = s; cam.minS = s * 0.9; cam.maxS = Math.max(s * 4, 140);
-    if (reset || cam.s < cam.minS) { cam.s = s; cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; cam.cx = cam.x; cam.cy = cam.y; }
+    // camera mode (dev panel): 'fit' = whole picture fills the board; 'orig' = one fixed board scale for every level
+    // (108 design units per board unit x camScale), so big pictures overflow and are panned / pinched like the original
+    const tgt = camMode === 'orig' ? 108 * (window.UI && UI.scale ? UI.scale : 0.4) * camScale : s;
+    cam.fit = s; cam.minS = Math.min(s, tgt) * 0.9; cam.maxS = Math.max(s * 4, tgt * 3, 140);
+    if (reset || cam.s < cam.minS) { cam.s = tgt; cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; cam.cx = cam.x; cam.cy = cam.y; }
     clampCam();
   }
   function clampCam() {
@@ -179,7 +184,7 @@ const Board = (() => {
     t.state = 'move'; t.dir = dir; t.d = 0; t.v = t.speed; t.t = 0;
     stats.taps++;
     if (hint && hint.t === t) hint = null;
-    if (tutorial && tutorial.tape === t.id) tutorial.done = true;
+    t.tapGlow = 0.3;                                   // brief feedback on the tapped rope (no extra tap needed)
     t.clear = routeClear(t, dir);
     Sfx.play('Sound_ClickTrue'); Sfx.roll(+1); Sfx.vibrate(10);
     emit('onTap', t);
@@ -189,9 +194,13 @@ const Board = (() => {
     if (opening < 1) opening = Math.min(1, opening + dt / 0.9);
     const allCommitted = tapes.every(t => t.state === 'gone' || t.state === 'done' || (t.state === 'move' && t.clear));
     for (const t of tapes) {
-      if (t.flash > 0) t.flash -= dt; if (t.shake > 0) t.shake -= dt;
+      if (t.flash > 0) t.flash -= dt; if (t.shake > 0) t.shake -= dt; if (t.tapGlow > 0) t.tapGlow -= dt;
       if (t.state === 'move') {
         t.t += dt;
+        if (MATS[material].demo && (t.trail = (t.trail || 0) + dt) > 0.05) {   // fluff shed by the winding end
+          t.trail = 0; const m = movingPos(t), col = thCol(t.pal, material === 'cozy'), R = Math.random;
+          demoFx(m[0] + (R() - 0.5) * 0.15, m[1] + (R() - 0.5) * 0.15, [{ kind: 'fluff', vx: (R() - 0.5) * 0.4, vy: (R() - 0.5) * 0.4, life: 0.45, r: 0.05, c: mix(col, [255, 255, 255], 0.4), drag: 0.9 }], 0.5);
+        }
         const vmax = allCommitted ? 16 : 11;
         if (t.t > 0.12) t.v = Math.min(vmax, t.v + dt * (allCommitted ? 30 : 9));
         const d1 = Math.min(t.L, t.d + t.v * dt);
@@ -234,10 +243,160 @@ const Board = (() => {
     Sfx.play('Sound_Hit'); Sfx.play('Sound_ClickFalse', { vol: 0.6 }); Sfx.vibrate(60);
     emit('onHit', t, hearts);
   }
+  // ---------- clear burst: one look per strand material + one star rising for both ----------
+  // flat: candy confetti (dots + ribbons in the rope colour, white flash ring); yarn: wool fluff tufts + curly fibre bits
+  // sizes/speeds are design px (x D()), positions are relative to the ball's screen point, so zoom does not matter
+  // demo-theme particles live in BOARD units (x, y, velocities, sizes), like the demo: fluff, small gold stars, a colour ring
+  function demoFx(x, y, parts, dur) { fx.push({ k: 'dfx', x, y, parts, t: 0, dur }); }
+  function burst(t, p, r) {
+    const R = Math.random, c = hue(t), k = r / BALL_R, mat = material, parts = [], stars = [];
+    if (MATS[mat].demo) {
+      const col = thCol(t.pal, mat === 'cozy');
+      for (let i = 0; i < 14; i++) { const a = R() * 6.28, v = 1.6 + R() * 2.4; parts.push({ kind: 'fluff', vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.55 + R() * 0.3, r: 0.07 + R() * 0.07, c: mix(col, [255, 255, 255], R() * 0.35), drag: 0.86 }); }
+      for (let i = 0; i < 5; i++) { const a = R() * 6.28; parts.push({ kind: 'star', vx: Math.cos(a) * 2.4, vy: Math.sin(a) * 2.4 + 1, life: 0.7, r: 0.1, c: [255, 216, 77], drag: 0.9, rot: R() * 6.28, vr: 6 }); }
+      parts.push({ kind: 'ring', life: 0.45, r: 0.15, r2: 0.75, c: col });
+      demoFx(p[0], p[1], parts, 0.9); return;
+    }
+    if (mat === 'yarn') {
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * 6.283 + R() * 0.5, v = 150 + R() * 120;
+        parts.push({ kind: 'tuft', a, v, s: 20 + R() * 12, c: mix(c, [255, 255, 255], R() * 0.35), rot: R() * 6.28 });
+      }
+      for (let i = 0; i < 7; i++) {
+        const a = R() * 6.283, v = 190 + R() * 150;
+        parts.push({ kind: 'fibre', a, v, s: 22 + R() * 12, c: mix(c, t.pal.dark, 0.25 + R() * 0.2), rot: R() * 6.28, spin: (R() - 0.5) * 10 });
+      }
+    } else {
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * 6.283 + R() * 0.4, v = 300 + R() * 220, w = R();
+        parts.push({ kind: i % 3 === 0 ? 'ribbon' : 'dot', a, v, s: 14 + R() * 10, c: w < 0.55 ? c : w < 0.85 ? mix(c, [255, 255, 255], 0.55) : [255, 255, 255],
+          rot: R() * 6.28, spin: (R() - 0.5) * 16 });
+      }
+    }
+    stars.push({ x: 0, vx: (R() - 0.5) * 60, vy: -(340 + R() * 80), s: 38, delay: 0, rot: (R() - 0.5) * 0.6, spin: (R() - 0.5) * 2 });   // one star per cleared rope
+    fx.push({ k: 'pop', mat, x: p[0], y: p[1], c, sz: Math.max(0.7, Math.min(1.3, k)), parts, stars, t: 0, dur: 1.25 });
+  }
+  // star sprites: flat = glossy candy star PNG; yarn = knitted Star_Yarn.png tinted to the rope colour, else (PNG missing) a star wound
+  // from the gold yarn cord (three nested outlines over a warm wool fill), built once the yarn textures are loaded
+  const STAR = { gloss: null, yarnPng: null, yarn: null };
+  for (const [k, f] of [['gloss', 'Star_Gloss'], ['yarnPng', 'Star_Yarn']]) {
+    const im = new Image(); im.onload = () => { STAR[k] = im; }; im.src = 'assets/art/Effects/' + f + '.png';
+  }
+  const starTint = new Map();   // knitted white star, multiplied by the rope colour (same idea as the yarn tiles)
+  function yarnStar(c) {
+    if (STAR.yarnPng) {
+      const key = c.join(',');
+      if (!starTint.has(key)) {
+        const im = STAR.yarnPng, c2 = document.createElement('canvas'); c2.width = im.naturalWidth; c2.height = im.naturalHeight;
+        const x = c2.getContext('2d'); x.drawImage(im, 0, 0);
+        x.globalCompositeOperation = 'multiply'; x.fillStyle = css(mix(c, [255, 255, 255], 0.12)); x.fillRect(0, 0, c2.width, c2.height);
+        x.globalCompositeOperation = 'destination-in'; x.drawImage(im, 0, 0);
+        starTint.set(key, c2);
+      }
+      return starTint.get(key);
+    }
+    if (STAR.yarn || !YARN.ready) return STAR.yarn;
+    const N = 256, c2 = document.createElement('canvas'); c2.width = c2.height = N;
+    const x = c2.getContext('2d'), C = N / 2, pts = k => {   // soft-tipped star outline, k = size factor
+      const o = [];
+      for (let i = 0; i <= 120; i++) {
+        const a = -Math.PI / 2 + (i / 120) * 6.2832, w = 0.5 + 0.5 * Math.cos(5 * (a + Math.PI / 2));
+        const r = (0.5 + 0.5 * Math.pow(w, 1.6)) * k;
+        o.push([C + Math.cos(a) * r, C + 6 + Math.sin(a) * r]);
+      }
+      return o;
+    };
+    const R0 = 104;
+    x.beginPath(); pts(R0).forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y)); x.closePath();
+    const gr = x.createRadialGradient(C - 20, C - 20, 10, C, C, R0);
+    gr.addColorStop(0, '#FFE58A'); gr.addColorStop(1, '#E9A93A'); x.fillStyle = gr; x.fill();
+    for (const [k, lw] of [[R0, 26], [R0 * 0.66, 22], [R0 * 0.34, 20]]) paintPath(x, pts(k), { LW: lw, key: 'yarn', gold: true });
+    STAR.yarn = c2; return c2;
+  }
+  function starPath(x, X, Y, R) {
+    x.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * 0.46 : R; x.lineTo(X + Math.cos(a) * rr, Y + Math.sin(a) * rr); }
+    x.closePath();
+  }
+  function drawPop(f, d) {
+    const X = sx(f.x), Y = sy(f.y), T = f.t, u = d * f.sz;
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+    if (f.mat !== 'yarn') {   // white flash ring
+      const q = Math.min(1, T / 0.32);
+      if (q < 1) { g.strokeStyle = `rgba(255,255,255,${(0.9 * (1 - q)).toFixed(3)})`; g.lineWidth = 10 * u * (1 - q) + 1; g.beginPath(); g.arc(X, Y, (18 + 70 * (1 - Math.pow(1 - q, 3))) * u, 0, 7); g.stroke(); }
+      for (const p of f.parts) {
+        const tt = Math.min(T, 0.9), dist = p.v * (1 - Math.exp(-3.2 * tt)) / 3.2, fall = 260 * tt * tt;
+        const px = X + Math.cos(p.a) * dist * u, py = Y + (Math.sin(p.a) * dist + fall) * u, al = Math.max(0, 1 - Math.max(0, T - 0.45) / 0.45);
+        if (al <= 0) continue;
+        g.globalAlpha = al; g.fillStyle = css(p.c);
+        g.save(); g.translate(px, py); g.rotate(p.rot + p.spin * T);
+        if (p.kind === 'dot') { g.beginPath(); g.arc(0, 0, p.s * 0.5 * u, 0, 7); g.fill(); }
+        else { const w = p.s * 1.3 * u, h = p.s * 0.5 * u; g.beginPath(); g.roundRect ? g.roundRect(-w / 2, -h / 2, w, h, h / 2) : g.rect(-w / 2, -h / 2, w, h); g.fill(); }
+        g.restore();
+      }
+    } else {
+      for (const p of f.parts) {
+        const tt = Math.min(T, 1.1), dist = p.v * (1 - Math.exp(-4.5 * tt)) / 4.5, fall = 60 * tt * tt;
+        const px = X + Math.cos(p.a) * dist * u, py = Y + (Math.sin(p.a) * dist + fall) * u, al = Math.max(0, 1 - Math.max(0, T - 0.5) / 0.55);
+        if (al <= 0) continue;
+        g.globalAlpha = al;
+        if (p.kind === 'tuft') {   // soft wool puff: three overlapping fuzzy circles
+          const s = p.s * u * (0.7 + 0.3 * Math.min(1, T / 0.2));
+          const gr = g.createRadialGradient(px - s * 0.2, py - s * 0.25, s * 0.1, px, py, s);
+          gr.addColorStop(0, css(mix(p.c, [255, 255, 255], 0.35))); gr.addColorStop(0.65, css(p.c, 0.9)); gr.addColorStop(1, css(p.c, 0));
+          g.fillStyle = gr;
+          for (let j = 0; j < 3; j++) { const a = p.rot + j * 2.1; g.beginPath(); g.arc(px + Math.cos(a) * s * 0.35, py + Math.sin(a) * s * 0.35, s * 0.75, 0, 7); g.fill(); }
+        } else {                   // curly fibre: a short S-curve of yarn
+          const s = p.s * u; g.save(); g.translate(px, py); g.rotate(p.rot + p.spin * T);
+          g.strokeStyle = css(p.c); g.lineWidth = 4.5 * u;
+          g.beginPath(); g.moveTo(-s, 0); g.bezierCurveTo(-s * 0.4, -s * 0.8, s * 0.1, s * 0.8, s, -s * 0.1); g.stroke();
+          g.restore();
+        }
+      }
+    }
+    for (const st of f.stars) {   // gold stars float up, spin, pop in and fade out
+      const tt = T - st.delay; if (tt <= 0) continue;
+      const pop = Math.min(1, tt / 0.16), sc = pop < 1 ? pop * 1.25 : 1 + 0.25 * Math.max(0, 1 - (tt - 0.16) / 0.12);
+      const al = Math.max(0, 1 - Math.max(0, tt - 0.6) / 0.45); if (al <= 0) continue;
+      const vy = st.vy * (1 - Math.exp(-2.4 * tt)) / 2.4;
+      const px = X + (st.x + st.vx * tt) * u, py = Y + vy * u, R0 = st.s * u * sc;
+      g.save(); g.globalAlpha = al; g.translate(px, py); g.rotate(st.rot + st.spin * tt);
+      g.shadowColor = f.mat === 'yarn' ? 'rgba(200,120,30,0.45)' : 'rgba(255,200,40,0.8)'; g.shadowBlur = 10 * u;
+      const img = f.mat === 'yarn' ? yarnStar(f.c) : STAR.gloss;
+      if (img) { g.drawImage(img, -R0 * 1.12, -R0 * 1.12, R0 * 2.24, R0 * 2.24); }
+      else {
+        starPath(g, 0, 0, R0); g.fillStyle = '#FFD43B'; g.fill(); g.shadowBlur = 0;
+        g.lineWidth = 2.6 * u; g.strokeStyle = '#E8930C'; g.stroke();
+      }
+      g.restore();
+    }
+    g.restore(); g.globalAlpha = 1;
+  }
+  function drawDemoFx(f) {
+    const S = cam.s, T = f.t;
+    for (const q of f.parts) {
+      if (T > q.life) continue;
+      const pr = T / q.life, a = 1 - pr, n = T * 60, dr = q.drag || 0.9, k = (1 - Math.pow(dr, n)) / (1 - dr) / 60;
+      const X = sx(f.x + (q.vx || 0) * k), Y = sy(f.y + (q.vy || 0) * k);
+      g.save();
+      if (q.kind === 'ring') {
+        g.globalAlpha = a * 0.8; g.strokeStyle = css(q.c); g.lineWidth = (0.06 * a + 0.01) * S;
+        g.beginPath(); g.arc(X, Y, (q.r + (q.r2 - q.r) * (1 - Math.pow(1 - pr, 3))) * S, 0, 7); g.stroke();
+      } else if (q.kind === 'star') {
+        g.globalAlpha = a; g.translate(X, Y); g.rotate((q.rot || 0) + (q.vr || 0) * T);
+        g.beginPath(); for (let i = 0; i < 10; i++) { const rr = (i % 2 ? q.r * 0.45 : q.r) * S, an = (i * Math.PI) / 5; g.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
+        g.closePath(); g.fillStyle = css(q.c); g.fill(); g.lineWidth = Math.max(1, 0.015 * S); g.strokeStyle = 'rgba(200,140,20,.8)'; g.stroke();
+      } else {
+        g.globalAlpha = a * 0.9; g.fillStyle = css(q.c); g.beginPath(); g.arc(X, Y, q.r * (0.6 + 0.4 * a) * S, 0, 7); g.fill();
+      }
+      g.restore();
+    }
+  }
   function complete(t) {
     t.state = 'done'; t.doneT = 0; Sfx.roll(-1);
+    if (tutorial && !tutorial.done && tutorial.type !== 3) { tutorial.done = true; emit('onTutorialDone'); }   // first successful move
     const p = t.dir > 0 ? endPos(t) : startPos(t);
-    fx.push({ k: 'splash', x: p[0], y: p[1], c: t.pal.ball, img: splashImgs[(Math.random() * 5) | 0], rot: Math.random() * 6.28, t: 0, dur: 0.85, r: farR(t) });
+    burst(t, p, farR(t));
     Sfx.play('Sound_Splash0' + (1 + ((Math.random() * 4) | 0)));
     const removed = tapes.filter(u => u.state === 'gone' || u.state === 'done').length;
     emit('onProgress', removed, tapes.length);
@@ -264,32 +423,34 @@ const Board = (() => {
     if (sx(p[0]) < 20 || sx(p[0]) > W - 20 || sy(p[1]) < view.top || sy(p[1]) > H - view.bottom) { cam.x = p[0]; cam.y = p[1]; clampCam(); }
     return true;
   }
-  function tutorialTarget() {
+  function tutorialTarget() { // the cued ball always has a clear path under the move rules (authored tape if it qualifies)
     if (!tutorial || tutorial.done || opening < 1) return null;
     if (tutorial.type === 3) return null;
     const t = tapes.find(u => u.id === tutorial.tape && u.state === 'idle');
-    if (!t) return null;
-    let dir = routeClear(t, 1) ? 1 : routeClear(t, -1) ? -1 : 1;
-    return { t, dir };
+    if (t) { if (routeClear(t, 1)) return { t, dir: 1, tut: true }; if (routeClear(t, -1)) return { t, dir: -1, tut: true }; }
+    const h = findHint(); return h ? { t: h.t, dir: h.dir, tut: true } : null;
   }
   function refill(n) { hearts = n || maxHearts; frozen = false; }
 
   // ---------- Cut booster: remove one tape outright ----------
-  function pickTape(px, py) { // nearest idle tape (line or ball) under the finger
-    const x = wx(px), y = wy(py);
-    let best = null, bd = Math.max(0.3, 30 / cam.s);
-    for (const t of tapes) {
-      if (t.state !== 'idle') continue;
-      const P = t.P;
-      for (let i = 0; i < P.length; i += 2) { const d = Math.hypot(P[i] - x, P[i + 1] - y); if (d < bd) { bd = d; best = t; } }
-    }
-    return best;
+  function pickTape(px, py) { // idle tape (line or ball) under the finger; where ropes overlap, the one drawn on top wins
+    const x = wx(px), y = wy(py), lim = Math.max(0.3, 30 / cam.s);
+    const tight = Math.max(0.12, 1.4 * 6 * (window.UI && UI.scale ? UI.scale : 0.4) / (cam.fit || cam.s) * MATS[material].wf); // ~ visible half width
+    let best = null, bd = lim, top = null, topI = -1;
+    tapes.forEach((t, i) => {
+      if (t.state !== 'idle') return;
+      let md = 1e9; const P = t.P;
+      for (let k = 0; k < P.length; k += 2) { const dd = Math.hypot(P[k] - x, P[k + 1] - y); if (dd < md) md = dd; }
+      if (md < bd) { bd = md; best = t; }
+      if (md <= tight && i > topI) { topI = i; top = t; }   // later in the array = drawn later = visibly on top
+    });
+    return top || best;
   }
   function cut(t) {
     if (!t || t.state !== 'idle' || frozen || hearts <= 0) return false;
     t.state = 'done'; t.doneT = 0; t.dir = 1;
     for (const [p, r] of [[startPos(t), t.rS], [endPos(t), t.rE]])
-      fx.push({ k: 'splash', x: p[0], y: p[1], c: t.pal.ball, img: splashImgs[(Math.random() * 5) | 0], rot: Math.random() * 6.28, t: 0, dur: 0.85, r });
+      burst(t, p, r);
     if (hint && hint.t === t) hint = null;
     if (tutorial && tutorial.tape === t.id) tutorial.done = true;
     Sfx.play('Sound_Splash0' + (1 + ((Math.random() * 4) | 0))); Sfx.vibrate(20);
@@ -330,16 +491,21 @@ const Board = (() => {
   const YARN_TINT = new Map([['red1', '#CE525B'], ['pink1', '#E990B4'], ['orange1', '#DF874E'], ['yellow1', '#E6BE52'], ['green1', '#9BC56E'],
     ['green2', '#478358'], ['blue1', '#71B7D8'], ['blue2', '#435B92'], ['purple1', '#9569AD'], ['brown1', '#916349'], ['gray1', '#90969D']]
     .map(([k, h]) => [PALETTE[k], [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]]));
-  (function loadYarn() {
-    const names = ['Yarn_Strand_Tile', 'Yarn_Ball_Wraps', 'Yarn_Ball_Shading', 'Yarn_Cord_Gold_Tile'];
+  // sprite packs: each pack is ready only when all of its files loaded (a missing file keeps that pack's fallback)
+  // Button pack (assets/art/Materials/Button): Strand 512 x 128 (same layout as the yarn tile), Base = 4-hole button
+  // (tinted), Thread_X = white cross stitch (untinted), both 512 x 512 around a 440 px circle.
+  const BTN = { ready: false };
+  function loadPack(dir, names, flag) {
     let left = names.length;
     for (const n of names) {
       const im = new Image();
-      im.onload = () => { YARN.img[n] = im; if (--left === 0) { YARN.ready = true; dispatchEvent(new Event('lt-material')); } };
+      im.onload = () => { YARN.img[n] = im; if (--left === 0) { flag.ready = true; dispatchEvent(new Event('lt-material')); } };
       im.onerror = () => { left = -99; };
-      im.src = 'assets/art/Materials/Yarn/' + n + '.png';
+      im.src = 'assets/art/Materials/' + dir + '/' + n + '.png';
     }
-  })();
+  }
+  loadPack('Yarn', ['Yarn_Strand_Tile', 'Yarn_Ball_Wraps', 'Yarn_Ball_Shading', 'Yarn_Cord_Gold_Tile'], YARN);
+  loadPack('Button', ['Button_Strand', 'Button_Base', 'Button_Thread_X'], BTN);
   function yarnTinted(name, rgb) { // multiply tint, alpha preserved; cached per sprite + colour
     const key = name + (rgb ? rgb.join(',') : 'raw');
     if (YARN.tinted.has(key)) return YARN.tinted.get(key);
@@ -375,9 +541,11 @@ const Board = (() => {
   // tile seam because the tile is divided into a whole number of slices
   function yarnStrandSprite(g, o) {
     if (!o.sample) return;
-    const W = o.LW * 1.3, sc = W / 96, tileLen = 512 * sc, N = Math.max(8, Math.ceil(tileLen / 3)), sl = tileLen / N, srcW = 512 / N;
+    const W = o.LW, sc = W / 96,   // same visible thickness as the flat rope (W = rope width)
+    tileLen = 512 * sc, N = Math.max(8, Math.ceil(tileLen / 3)), sl = tileLen / N, srcW = 512 / N;
     const ds = devScale(g), Hdev = 128 * sc * ds;
-    const tex = o.gold ? yarnMip('Yarn_Cord_Gold_Tile', null, Hdev) : yarnMip('Yarn_Strand_Tile', o.tint || o.base, Hdev), tk = tex.height / 128;
+    const GOLD = [255, 196, 40], tile = o.tile || 'Yarn_Strand_Tile';
+    const tex = o.gold ? (o.tile ? yarnMip(tile, GOLD, Hdev) : yarnMip('Yarn_Cord_Gold_Tile', null, Hdev)) : yarnMip(tile, o.tint || o.base, Hdev), tk = tex.height / 128;
     g.save(); g.lineCap = 'butt';                                      // soft contact shadow under the strand (path already built)
     g.translate(0, W * 0.22); g.lineWidth = W * 0.85; g.strokeStyle = 'rgba(70,40,15,0.13)'; g.stroke(); g.restore();
     const ink = o.gold ? [170, 110, 0] : mix(o.tint || o.base, [0, 0, 0], 0.38);   // crisp silhouette under the soft fibres
@@ -407,16 +575,174 @@ const Board = (() => {
     g.restore();
     g.drawImage(yarnMip('Yarn_Ball_Shading', null, S * ds), X - S / 2, Y - S / 2, S, S);  // stays screen-aligned: highlight at 10 o'clock
   }
+  // sewing button endpoint: tinted button body + untinted white thread cross; turns with the roll, never grows
+  function buttonSprite(g, X, Y, R, o) {
+    const D = 2 * R, S = D * 512 / 440;
+    disc(g, X + R * 0.06, Y + R * 0.2, R * 0.98, 'rgba(70,40,15,0.2)');   // contact shadow
+    g.save(); g.translate(X, Y); g.rotate(o.spin || 0);
+    const ds = devScale(g);
+    g.drawImage(yarnMip('Button_Base', o.tint || o.base, S * ds), -S / 2, -S / 2, S, S);
+    g.drawImage(yarnMip('Button_Thread_X', null, S * ds), -S / 2, -S / 2, S, S);
+    g.restore();
+  }
+  // ---------- demo themes (from the Yarn Untangle demo): sizes in BOARD units, so ropes and ends scale with the level
+  // like the demo; every end is the same size (no oversized ends). Art: assets/art/Themes (pre-coloured per palette).
+  const BPAL = ['#DE6670', '#F2A23A', '#F2C744', '#5AAE4A', '#2B8C84', '#5C9FE0', '#7E78C9', '#B07BD6', '#EC86B6', '#B88558'];
+  const COZY_PAL = ['#E8536E', '#F58A3A', '#EDB82A', '#62B957', '#27AE9C', '#45A9E6', '#5574DF', '#9767D6', '#EE78BA', '#A9744F'];
+  const PAL_IDX = { red1: 0, orange1: 1, yellow1: 2, green1: 3, green2: 4, blue1: 5, blue2: 6, purple1: 7, pink1: 8, brown1: 9, gray1: 10 };
+  const PAL_KEY = new Map(Object.entries(PALETTE).map(([k, v]) => [v, k]));
+  const pidx = pal => (pal ? PAL_IDX[PAL_KEY.get(pal)] : 2) ?? 0;   // no palette (Home cord) -> yellow
+  const hexA = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const thCol = (pal, cozy) => { const i = pidx(pal); return hexA(i === 10 ? (cozy ? '#9AA0A8' : '#A3A7AE') : (cozy ? COZY_PAL : BPAL)[i]); };
+  const TH = { rope: [], sheet: {}, yarn: [], btn: new Map(), ready: false };
+  const TH_SHADE = 'rgba(120,78,52,.3)';
+  (function loadThemes() {
+    const L = n => new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = 'assets/art/Themes/' + n + '.webp'; });
+    const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    Promise.all(['rope-strip', 'btn-rope', 'ball-rope', 'btn-starknit', 'yarnball'].map(L)).then(([rope, bRope, bBall, bStar, yb]) => {
+      if (rope) {   // 10 seamless rows (one per palette colour), each copied twice side by side; row 10 = grey
+        const h = rope.height / 10;
+        for (let i = 0; i <= 10; i++) {
+          const c = cv(rope.width * 2, h), x = c.getContext('2d'); if (i === 10) x.filter = 'grayscale(1) brightness(0.78) contrast(1.1)';
+          const r = i === 10 ? 2 : i; x.drawImage(rope, 0, r * h, rope.width, h, 0, 0, rope.width, h); x.drawImage(rope, 0, r * h, rope.width, h, rope.width, 0, rope.width, h);
+          TH.rope.push(c);
+        }
+      }
+      // sprite sheets: one 256 px cell per palette colour; each end = a fixed drop shadow + the whole cell (rolls)
+      for (const [k, im] of [['ropebtn', bRope], ['ropeyarn', bBall], ['starknit', bStar]]) {
+        if (!im) continue;
+        TH.sheet[k] = [];
+        for (let i = 0; i <= 10; i++) {
+          const C = 256, cell = cv(C, C), x = cell.getContext('2d'); if (i === 10) x.filter = 'grayscale(1) brightness(1.08)';
+          x.drawImage(im, (i === 10 ? 6 : i) * C, 0, C, C, 0, 0, C, C);
+          const sh = cv(C, C), s = sh.getContext('2d'); s.drawImage(cell, C * 0.035, C * 0.047); s.globalCompositeOperation = 'source-in'; s.fillStyle = TH_SHADE; s.fillRect(0, 0, C, C);
+          TH.sheet[k].push({ cell, sh });
+        }
+      }
+      if (yb) for (let i = 0; i <= 10; i++) {   // cozy yarn ball tinted per colour
+        const c = cv(yb.width, yb.height), x = c.getContext('2d'); x.drawImage(yb, 0, 0);
+        x.globalCompositeOperation = 'multiply'; x.fillStyle = css(thCol(PALETTE[Object.keys(PAL_IDX).find(k => PAL_IDX[k] === i)], true)); x.fillRect(0, 0, c.width, c.height);
+        x.globalCompositeOperation = 'destination-in'; x.drawImage(yb, 0, 0); TH.yarn.push(c);
+      }
+      TH.ready = true; dispatchEvent(new Event('lt-material'));
+    });
+  })();
+  // felt button drawn in code (Buttons theme): body + shadow fixed, face (dish, holes, white cross stitch) rolls, glints fixed
+  function feltButton(rgb) {
+    const key = rgb.join(','); if (TH.btn.has(key)) return TH.btn.get(key);
+    const N = 200, R = 78, cx = 96, cy = 96, mk = () => { const c = document.createElement('canvas'); c.width = c.height = N; return [c, c.getContext('2d')]; };
+    const col = css(rgb), dish = css(shade(rgb, 0.12)), ring = css(shade(rgb, 0.24)), hole = css(shade(rgb, 0.52));
+    let seed = rgb[0] * 9301 + rgb[1] * 49297 + 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const [body, g] = mk();
+    g.beginPath(); g.arc(cx + R * 0.09, cy + R * 0.12, R, 0, 7); g.fillStyle = 'rgba(70,95,88,.3)'; g.fill();
+    g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fillStyle = col; g.fill();
+    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip();
+    const soft = g.createRadialGradient(cx - R * 0.4, cy - R * 0.45, R * 0.1, cx, cy, R * 1.1);
+    soft.addColorStop(0, 'rgba(255,255,255,.18)'); soft.addColorStop(0.6, 'rgba(255,255,255,0)'); soft.addColorStop(1, 'rgba(0,0,0,.1)');
+    g.fillStyle = soft; g.fillRect(0, 0, N, N);
+    for (let k = 0; k < 900; k++) { const x = cx + (rnd() * 2 - 1) * R * 1.05, y = cy + (rnd() * 2 - 1) * R * 1.05; g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,.07)' : 'rgba(255,255,255,.1)'; g.beginPath(); g.ellipse(x, y, 0.8 + rnd() * 1.6, 0.6 + rnd(), rnd() * 3, 0, 7); g.fill(); }
+    g.restore();
+    const [face, f] = mk(), holes = [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]];
+    f.beginPath(); f.arc(cx, cy, R * 0.62, 0, 7); f.fillStyle = dish; f.fill(); f.lineWidth = R * 0.05; f.strokeStyle = ring; f.stroke();
+    for (const [x, y] of holes) { f.beginPath(); f.arc(cx + x * R, cy + y * R, R * 0.09, 0, 7); f.fillStyle = hole; f.fill(); }
+    f.lineCap = 'round';
+    for (const [w, c, dx, dy, al] of [[R * 0.23, 'rgba(60,40,40,.25)', R * 0.035, R * 0.06, 1], [R * 0.23, '#FFFDF8', 0, 0, 1], [R * 0.08, '#FFFFFF', -R * 0.015, -R * 0.05, 0.55]]) {
+      f.lineWidth = w; f.strokeStyle = c; f.globalAlpha = al; f.beginPath();
+      for (const [p, q] of [[holes[0], holes[3]], [holes[1], holes[2]]]) { f.moveTo(cx + p[0] * R + dx, cy + p[1] * R + dy); f.lineTo(cx + q[0] * R + dx, cy + q[1] * R + dy); }
+      f.stroke();
+    }
+    f.globalAlpha = 1;
+    const [gloss, h] = mk(), gx = cx - R * 0.5, gy = cy - R * 0.55;
+    h.fillStyle = 'rgba(255,255,255,.7)'; h.beginPath(); h.ellipse(gx, gy, R * 0.15, R * 0.065, -0.7, 0, 7); h.fill();
+    h.beginPath(); h.arc(gx + R * 0.19, gy - R * 0.1, R * 0.035, 0, 7); h.fill();
+    const B = { body, face, gloss, o: 0.02 }; TH.btn.set(key, B); return B;
+  }
+  // strands: o.LW = strand width in px (board width x zoom); offsets are fractions of it, as in the demo
+  function themeShadow(g, o, dx, dy, w, c) { g.save(); g.translate(o.LW * dx, o.LW * dy); g.lineWidth = o.LW * w; g.strokeStyle = c; g.stroke(); g.restore(); }
+  function ropeStrand(g, o) {
+    const tile = TH.rope[o.gold ? 2 : pidx(o.pal)];
+    if (!tile || !o.sample) { sk(g, o.LW * 0.85, css(thCol(o.pal))); return; }
+    const LW = o.LW, H = tile.height, Wt = tile.width / 2, k = H / LW, step = Math.max(1.5, LW * 0.29);
+    themeShadow(g, o, 0.18, 0.29, 0.9, 'rgba(110,70,45,.22)');
+    let s = o.p0, p = o.sample(s);
+    while (p && s < o.p1 - 1e-3) {
+      const s2 = Math.min(o.p1, s + step), q = o.sample(s2); if (!q) break;
+      const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1e-3, ext = len * 1.35 + 0.5;
+      g.save(); g.translate(p[0], p[1]); g.rotate(Math.atan2(dy, dx));
+      g.drawImage(tile, (((s - o.p0 + (o.off || 0)) * k) % Wt + Wt) % Wt, 0, ext * k, H, 0, -LW / 2, ext, LW); g.restore();
+      s = s2; p = q;
+    }
+  }
+  function cordStrand(g, o) {
+    const col = o.gold ? [242, 199, 68] : thCol(o.pal), LW = o.LW;
+    themeShadow(g, o, 0.19, 0.31, 1, 'rgba(120,80,60,.22)');
+    sk(g, LW, css(shade(col, 0.2))); sk(g, LW * 0.8, css(tint(col, 0.15)));
+    if (!o.sample) return;
+    const hw = LW * 0.38, skw = LW * 0.32, step = LW * 0.385;
+    for (const [dt, c, w, al] of [[LW * 0.092, css(tint(col, 0.5)), LW * 0.092, 0.7], [0, css(shade(col, 0.28)), LW * 0.1, 0.75]]) {
+      g.beginPath();
+      for (let s = o.p0 + LW * 0.23; s < o.p1 - LW * 0.23; s += step) {
+        const q = o.sample(s); if (!q) continue;
+        const [x0, y0, tx, ty] = q, nx = -ty, ny = tx, x = x0 + tx * dt, y = y0 + ty * dt;
+        g.moveTo(x + nx * hw + tx * skw, y + ny * hw + ty * skw); g.lineTo(x - nx * hw - tx * skw, y - ny * hw - ty * skw);
+      }
+      g.save(); g.lineWidth = w; g.strokeStyle = c; g.globalAlpha *= al; g.stroke(); g.restore();
+    }
+  }
+  function threadStrand(g, o) {
+    const col = o.gold ? [242, 199, 68] : thCol(o.pal), LW = o.LW;
+    themeShadow(g, o, 0.19, 0.32, 1, 'rgba(55,90,80,.26)');
+    sk(g, LW, css(shade(col, 0.1)));
+    sk(g, LW * 0.5, css(tint(col, 0.4)), [LW * 0.42, LW * 0.37], -(o.off || 0), 'butt');
+  }
+  function cozyStrand(g, o) {
+    const col = o.gold ? [237, 184, 42] : thCol(o.pal, true), LW = o.LW;
+    themeShadow(g, o, 0.22, 0.34, 1.31, 'rgba(95,58,26,.17)');
+    sk(g, LW, css(col));
+    if (!o.sample) return;
+    const per = LW * 1.625, ph = (o.seed || 0) * 1.7, step = Math.max(1, LW * 0.2);
+    for (const [sgn, c, w] of [[1, css(tint(col, 0.42)), 0.3], [-1, css(shade(col, 0.26)), 0.24]]) {
+      g.beginPath(); let first = true;
+      for (let s = o.p0; s <= o.p1; s += step) {
+        const q = o.sample(Math.min(s, o.p1)); if (!q) continue;
+        const off = sgn * LW * 0.24 * Math.sin(((s + (o.off || 0)) / per) * 6.2832 + ph), x = q[0] - q[3] * off, y = q[1] + q[2] * off;
+        if (first) { g.moveTo(x, y); first = false; } else g.lineTo(x, y);
+      }
+      g.save(); g.lineWidth = LW * w; g.strokeStyle = c; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); g.restore();
+    }
+  }
+  // ends: R = half the sprite size in px; at rest a sheet end sits upright, a rolling one turns with o.spin
+  function sheetEnd(key) {
+    return (g, X, Y, R, o) => {
+      const set = TH.sheet[key]; if (!set) return glossBall(g, X, Y, R * 0.78, o);
+      const B = set[pidx(o.pal)], d = 2 * R;
+      g.drawImage(B.sh, X - R, Y - R, d, d);
+      g.save(); g.translate(X, Y); g.rotate(o.spin || 0); g.drawImage(B.cell, -R, -R, d, d); g.restore();
+    };
+  }
+  function feltEnd(g, X, Y, R, o) {
+    const B = feltButton(thCol(o.pal)), d = 2 * R, of = d * B.o, rot = ((o.seed || 0) * 2.39) % 6.28 + (o.spin || 0);
+    g.drawImage(B.body, X - R + of, Y - R + of, d, d);
+    g.save(); g.translate(X, Y); g.rotate(rot); g.drawImage(B.face, -R + of, -R + of, d, d); g.restore();
+    g.drawImage(B.gloss, X - R + of, Y - R + of, d, d);
+  }
+  function cozyEnd(g, X, Y, R, o) {
+    const img = TH.yarn[pidx(o.pal)], d = 2 * R;
+    g.fillStyle = 'rgba(70,50,30,.2)'; g.beginPath(); g.ellipse(X + d * 0.077, Y + d * 0.154, d * 0.42, d * 0.42 * 0.7, 0, 0, 7); g.fill();
+    if (!img) return glossBall(g, X, Y, R * 0.9, o);
+    g.save(); g.translate(X, Y); g.rotate(((o.seed || 0) * 2.39) % 6.28 + (o.spin || 0)); g.drawImage(img, -R, -R, d, d); g.restore();
+  }
   const MATS = {
-    flat: { name: 'Phẳng (mặc định)', wf: 1,
+    flat: { name: 'Phẳng (mặc định)', wf: 1, bs: 1,
       strand(g, o) { sk(g, o.LW, css(o.edge)); sk(g, o.LW - 2 * o.OL, css(o.base)); },
       ball: flatBall },
-    yarn: { name: 'Cuộn len', wf: 1.3,
+    // textured materials read only when chunky: rope ~2x and end pieces ~1.7x the flat size (visual only, hit areas unchanged)
+    yarn: { name: 'Cuộn len', wf: 1.9, bs: 1.7,
       // a real 2-ply yarn: fuzzy halo, darker core, slanted plies laid along the strand (fixed to arc length so they
       // don't crawl while the ball winds it up), a light glint on every ply and a few stray fibres
       strand(g, o) {
         if (YARN.ready) return yarnStrandSprite(g, o);
-        const W = o.LW * 1.3, base = o.base;
+        const W = o.LW, base = o.base;
         sk(g, W * 1.22, css(base, 0.22));
         sk(g, W, css(shade(base, 0.32)));
         if (!o.sample) return;
@@ -471,9 +797,35 @@ const Board = (() => {
         sh.addColorStop(0, 'rgba(255,255,255,0.22)'); sh.addColorStop(0.6, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.35)');
         disc(g, X, Y, R, sh);
       } },
+    button: { name: 'Cúc áo', wf: 1.8, bs: 1.85,
+      strand(g, o) {
+        if (BTN.ready) return yarnStrandSprite(g, Object.assign({}, o, { tile: 'Button_Strand' }));
+        sk(g, o.LW, css(o.edge)); sk(g, o.LW - 2 * o.OL, css(o.base));
+        sk(g, Math.max(1, o.LW * 0.08), css(tint(o.base, 0.6)), [o.LW * 0.4, o.LW * 0.3], o.off || 0);   // stitch line fallback
+      },
+      ball(g, X, Y, R, o) { if (BTN.ready) return buttonSprite(g, X, Y, R, o); glossBall(g, X, Y, R, o); } },
+    // demo themes: ww = strand width, wd = end sprite size (board units); rv = visible end radius / sprite size
+    ropebtn:  { name: 'Rope Buttons', desc: 'Cúc mờ trên dây thừng xoắn', demo: true, wf: 1.5, bs: 1, ww: 0.14, wd: 0.7, rv: 0.39, strand: ropeStrand, ball: sheetEnd('ropebtn'), bg: 'plain-cream' },
+    ropeyarn: { name: 'Rope Yarn', desc: 'Cuộn len to trên dây thừng', demo: true, wf: 1.5, bs: 1, ww: 0.14, wd: 0.7, rv: 0.39, strand: ropeStrand, ball: sheetEnd('ropeyarn'), bg: 'plain-cream' },
+    starknit: { name: 'Star Knit', desc: 'Cúc đan trên dây cotton', demo: true, wf: 1.5, bs: 1, ww: 0.13, wd: 0.7, rv: 0.39, strand: cordStrand, ball: sheetEnd('starknit'), bg: 'linen' },
+    buttons:  { name: 'Buttons', desc: 'Cúc nỉ và chỉ thêu', demo: true, wf: 1.5, bs: 1, ww: 0.095, wd: 0.7, rv: 0.39, strand: threadStrand, ball: feltEnd, bg: 'plain-cream' },
+    cozy:     { name: 'Cozy', desc: 'Len mềm, cuộn len ở hai đầu', demo: true, wf: 1.5, bs: 1, ww: 0.16, wd: 0.52, rv: 0.45, strand: cozyStrand, ball: cozyEnd, bg: 'knit-cream' },
   };
-  let material = 'flat';
-  try { const m = localStorage.getItem('lt_material'); if (m && MATS[m]) material = m; } catch (e) { }
+  let material = 'flat';   // regular sessions always play the flat art; the stored choice applies only in the dev preview
+  if (DEV) try { const m = localStorage.getItem('lt_material'); if (m && MATS[m]) material = m; } catch (e) { }
+  // board backgrounds (dev preview): each material brings its own; the side panel can pick another one
+  const A = 'assets/art/';
+  const BGS = {
+    'default':    { name: 'Mặc định', css: null, swatch: '#FAEBDE' },
+    'knit-cream': { name: 'Cream knit', css: `#F3E8D8 url(${A}Themes/bg-knit-cream.webp) center/cover no-repeat` },
+    'plain-cream':{ name: 'Plain cream', css: 'radial-gradient(120% 80% at 50% 40%,#FFFAF1 0%,#F5ECDD 70%,#EEE2CE 100%)' },
+    'plain-blue': { name: 'Plain blue', css: 'radial-gradient(120% 80% at 50% 40%,#DDF2FD 0%,#C4E5F8 70%,#B5DDF5 100%)' },
+    'linen':      { name: 'Linen', css: `#F4E6DA url(${A}Themes/bg-fabric.webp) center/cover no-repeat` },
+    'knit-tile':  { name: 'Vải đan', css: `#F6E6D3 url(${A}Materials/Yarn/Yarn_Board_Knit.png) 0 0/300px 300px repeat` },
+    'linen-tile': { name: 'Vải lanh', css: `#F8E6D8 url(${A}Materials/Button/Button_Board_Linen.png) 0 0/300px 300px repeat` },
+  };
+  let bgKey = 'default';   // the background is its own choice: picking a theme never changes it
+  if (DEV) try { const b = localStorage.getItem('lt_bg'); if (b && BGS[b]) bgKey = b; } catch (e) { }
   // paint any screen-space polyline with a material (used by the Home map cord): pts = [[x, y], ...]
   function paintPath(x, pts, { LW = 12, color = [255, 194, 26], dark = null, key = material, gold = false } = {}) {
     const M = MATS[key] || MATS.flat, cum = [0];
@@ -488,33 +840,41 @@ const Board = (() => {
     M.strand(x, { LW, OL: LW / 6, base: color, edge: mix(color, dk, 0.75), dark: dk, off: 0, p0: 0, p1: cum[cum.length - 1], sample, gold });
   }
   // preview: draws a sample strand + endpoint of a material into any canvas (used by the side panel)
-  function previewMaterial(cvs, key, palKey = 'red1') {
-    const M = MATS[key], pal = PALETTE[palKey], x = cvs.getContext('2d'), w = cvs.width, h = cvs.height, k = h / 64;
+  function previewMaterial(cvs, key, palKey = 'red1', square = false) {
+    const M = MATS[key], pal = PALETTE[palKey], x = cvs.getContext('2d'), w = cvs.width, h = cvs.height, k = square ? w / 128 : h / 64;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); x.lineJoin = 'round'; x.lineCap = 'round';
     const pts = [], cum = [0];
-    for (let i = 0; i <= 80; i++) { const u = i / 80; pts.push([14 * k + u * (w - 40 * k), h / 2 + Math.sin(u * Math.PI * 2) * 12 * k]); if (i) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); }
+    for (let i = 0; i <= 80; i++) {
+      const u = i / 80;
+      pts.push(square ? [w * (0.1 + 0.52 * u), h * (0.86 - 0.5 * u) + Math.sin(u * Math.PI) * h * 0.1]   // a short rising curl to the end piece
+        : [14 * k + u * (w - 40 * k), h / 2 + Math.sin(u * Math.PI * 2) * 12 * k]);
+      if (i) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    }
     x.beginPath(); pts.forEach(([X, Y], i) => i ? x.lineTo(X, Y) : x.moveTo(X, Y));
     const sample = p => { let i = 0; while (i < cum.length - 2 && cum[i + 1] < p) i++; const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, f = (p - cum[i]) / l;
       return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, (b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
-    const ed = mix(pal.ball, pal.dark, 0.75);
-    M.strand(x, { LW: 10 * k, OL: 1.6 * k, base: pal.ball, edge: ed, dark: pal.dark, off: 0, p0: 0, p1: cum[cum.length - 1], sample, tint: YARN_TINT.get(pal) });
-    M.ball(x, w - 22 * k, h / 2, 11 * k, { ol: 1.6 * k, base: pal.ball, edge: ed, dark: pal.dark, seed: 3, tint: YARN_TINT.get(pal) });
+    const col = YARN_TINT.get(pal) || pal.ball, ed = mix(col, pal.dark, 0.75);
+    M.strand(x, { LW: (square ? (M.demo ? 14 : 12) : (M.demo ? 9 : 10)) * k, OL: 1.6 * k, base: col, edge: ed, dark: pal.dark, off: 0, p0: 0, p1: cum[cum.length - 1], sample, tint: YARN_TINT.get(pal), pal, seed: 1 });
+    const [ex, ey] = square ? pts[80] : [w - 22 * k, h / 2];
+    M.ball(x, ex, ey, (square ? (M.demo ? 38 : 26) : (M.demo ? 17 : 11)) * k, { ol: 1.6 * k, base: col, edge: ed, dark: pal.dark, seed: 3, tint: YARN_TINT.get(pal), pal });
   }
 
   // ---------- render: Cartoon 2D ----------
   // Sizes are design px of the 1080-wide UI (UI.scale converts to screen px) and grow with zoom (z):
   // stroke 12 total with a 2-unit darker outline each side, endpoint diameter 28 (small) / ~54 (large, from level data).
   const D = () => (window.UI && UI.scale ? UI.scale : 0.4) * (cam.s / (cam.fit || cam.s));
-  const hue = t => t.pal.ball, edge = t => mix(t.pal.ball, t.pal.dark, 0.75);
+  // in the dev preview both materials use the same colour set (the wool tints), so the comparison shows the material only
+  const hue = t => (DEV && YARN_TINT.get(t.pal)) || t.pal.ball, edge = t => mix(hue(t), t.pal.dark, 0.75);
   function drawBall(t, x, y, r, extra = {}) {
-    let X = sx(x), Y = sy(y), R = 14 * (r / BALL_R) * D();
+    const M = MATS[material], big = material === 'flat' ? r / BALL_R : Math.min(1.15, r / BALL_R);   // textured ends: oversized ends capped
+    let X = sx(x), Y = sy(y), R = M.wd ? M.wd / 2 * cam.s * big : 14 * big * D();
     if (t.shake > 0) { const k = Math.sin(t.shake * 60) * 3 * (t.shake / 0.3); X += t.shakeDir[0] * k; Y -= t.shakeDir[1] * k; }
-    R *= extra.scale ?? 1;
+    R *= (extra.scale ?? 1) * (M.bs || 1);
     if (R < 0.5) return;
     const ol = Math.max(1, 2 * D());
     g.globalAlpha = extra.alpha ?? 1;
     const spin = extra.roll ? extra.roll * cam.s / Math.max(1, R) : 0;   // rolled distance / radius = turn angle
-    MATS[material].ball(g, X, Y, R, { ol, base: hue(t), edge: edge(t), dark: t.pal.dark, seed: t.id || 0, spin, grow: extra.grow || 1, tint: YARN_TINT.get(t.pal) });
+    MATS[material].ball(g, X, Y, R, { ol, base: hue(t), edge: edge(t), dark: t.pal.dark, seed: t.id || 0, spin, grow: extra.grow || 1, tint: YARN_TINT.get(t.pal), pal: t.pal });
     if (t.flash > 0) { g.fillStyle = `rgba(255,40,40,${Math.min(0.75, t.flash * 2.2)})`; g.beginPath(); g.arc(X, Y, R, 0, 7); g.fill(); }
     g.globalAlpha = 1;
   }
@@ -543,14 +903,28 @@ const Board = (() => {
     if (!level) return;
     g.lineCap = 'round'; g.lineJoin = 'round';
     const op = opening, ease = 1 - Math.pow(1 - op, 3), d = D();
-    const LW = 12 * d, OL = 2 * d;
+    const LW = 12 * d, OL = 2 * d, M = MATS[material];
+    const SW = M.ww ? M.ww * cam.s : LW * M.wf;   // on-screen strand width: board units for demo themes, UI units otherwise
     const ht = cutMode ? null : (hint || tutorialTarget());
-    // lines in level order; each strand = outline pass + fill pass so crossings stay traceable
-    for (const t of tapes) {
+    // lines in level order; each strand = outline pass + fill pass so crossings stay traceable.
+    // While a Hint is showing, the hinted rope (with its halo) is drawn last so no other rope covers it.
+    const hinted = ht && ht.t.state === 'idle' ? ht.t : null;
+    const drawOrder = hinted ? tapes.filter(u => u !== hinted).concat([hinted]) : tapes;
+    for (const t of drawOrder) {
       let rg = lineRange(t); if (!rg) continue;
       if (op < 1) rg = [rg[0], rg[0] + (rg[1] - rg[0]) * ease];
-      if (cutMode && cutTarget === t) strokeRange(t, rg[0], rg[1], LW * MATS[material].wf + 10 * d, 'rgba(233,86,80,0.95)'); // the line the selector resolves
-      if (ht && ht.t === t && t.state === 'idle') strokeRange(t, 0, t.L, LW * MATS[material].wf + 10 * d, `rgba(255,255,255,${0.55 + 0.3 * Math.sin(time * 6)})`);
+      if (cutMode && cutTarget === t) strokeRange(t, rg[0], rg[1], SW + 10 * d, 'rgba(233,86,80,0.95)'); // the line the selector resolves
+      if (hinted === t) {   // Hint / first-move cue: breathing golden bloom + warm white rim on the whole rope and both ends
+        const k = 0.5 + 0.5 * Math.sin(time * 5), W0 = SW;
+        // soft golden bloom (real blur, breathing) around a warm white rim
+        pathRange(t, 0, t.L);   // whole rope, both end balls included
+        g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+        g.shadowColor = `rgba(255,190,40,${(0.75 + 0.25 * k).toFixed(3)})`; g.shadowBlur = (16 + 14 * k) * d * dpr * 2;
+        g.lineWidth = W0 + (22 + 6 * k) * d; g.strokeStyle = 'rgba(255,205,60,0.9)'; g.stroke();
+        g.shadowBlur = 0; g.lineWidth = W0 + 12 * d; g.strokeStyle = 'rgba(255,253,240,1)'; g.stroke();
+        g.restore();
+      }
+      if (t.tapGlow > 0) strokeRange(t, rg[0], rg[1], SW + 9 * d, `rgba(255,255,255,${(0.75 * t.tapGlow / 0.3).toFixed(3)})`);
       pathRange(t, rg[0], rg[1]);
       const base = t.flash > 0 ? mix(hue(t), [255, 30, 30], 0.6) : hue(t);
       const sample = p => {                                       // screen point + unit tangent at p screen-px of arc length
@@ -559,7 +933,8 @@ const Board = (() => {
         return [sx(a[0]), sy(a[1]), tx / l, ty / l];
       };
       const yt = YARN_TINT.get(t.pal), tint = yt && (t.flash > 0 ? mix(yt, [255, 60, 60], 0.6) : yt);
-      MATS[material].strand(g, { LW, OL, base, edge: edge(t), dark: t.pal.dark, off: rg[0] * cam.s, p0: rg[0] * cam.s, p1: rg[1] * cam.s, sample, tint });
+      MATS[material].strand(g, { LW: SW, OL, base, edge: edge(t), dark: t.pal.dark, off: rg[0] * cam.s, p0: rg[0] * cam.s, p1: rg[1] * cam.s, sample, tint, pal: t.pal, seed: t.id || 0 });
+      if (cutMode && t.state === 'idle') { pathRange(t, rg[0], rg[1]); g.save(); g.setLineDash([7 * d, 9 * d]); g.lineDashOffset = -time * 40 * d; g.lineWidth = Math.max(1.5, LW * 0.24); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.stroke(); g.restore(); }
     }
     // endpoints
     for (const t of tapes) {
@@ -571,6 +946,13 @@ const Board = (() => {
       }
       if (t.state === 'idle') {
         const p = startPos(t), q = endPos(t);
+        if (hinted === t) for (const [e, r] of [[p, t.rS], [q, t.rE]]) {   // both end balls get the same breathing golden glow
+          const k = 0.5 + 0.5 * Math.sin(time * 5), big = material === 'flat' ? r / BALL_R : Math.min(1.15, r / BALL_R), R0 = (M.wd ? M.wd * M.rv * cam.s : 14 * d * (M.bs || 1)) * big, X = sx(e[0]), Y = sy(e[1]);
+          g.save(); g.shadowColor = `rgba(255,190,40,${(0.75 + 0.25 * k).toFixed(3)})`; g.shadowBlur = (16 + 14 * k) * d * dpr * 2;
+          g.fillStyle = 'rgba(255,205,60,0.9)'; g.beginPath(); g.arc(X, Y, R0 + (9 + 3 * k) * d, 0, 7); g.fill();
+          g.shadowBlur = 0; g.fillStyle = 'rgba(255,253,240,1)'; g.beginPath(); g.arc(X, Y, R0 + 5 * d, 0, 7); g.fill();
+          g.restore();
+        }
         drawBall(t, p[0], p[1], t.rS, { scale: ease }); drawBall(t, q[0], q[1], t.rE, { scale: ease });
       } else { const far = t.dir > 0 ? endPos(t) : startPos(t); drawBall(t, far[0], far[1], farR(t)); }
     }
@@ -589,6 +971,8 @@ const Board = (() => {
         const k = f.t / f.dur, r = (20 + 60 * (1 - Math.pow(1 - k, 2))) * d;
         g.strokeStyle = `rgba(233,86,80,${(1 - k) * 0.85})`; g.lineWidth = 6 * d * (1 - k * 0.5);
         g.beginPath(); g.arc(sx(f.x), sy(f.y), r, 0, 7); g.stroke();
+      } else if (f.k === 'dfx') { drawDemoFx(f);
+      } else if (f.k === 'pop') { drawPop(f, d);
       } else if (f.k === 'splash') {
         const t = f.t, rev = Math.min(1, t / 0.22), dis = Math.max(0, (t - 0.3) / 0.55);
         const S = 14 * (f.r / BALL_R) * d * 6 * (0.6 + 0.4 * rev);
@@ -599,8 +983,7 @@ const Board = (() => {
         }
       }
     }
-    if (ht && ht.t.state === 'idle') { const p = ht.dir > 0 ? startPos(ht.t) : endPos(ht.t); UIHand(sx(p[0]), sy(p[1])); }
-    else UIHand(null);
+    UIHand(null);   // the pointing-hand icon is no longer used; cues are drawn on the board
   }
   const splashCache = new Map();
   function tintSplash(img, c) {
@@ -646,8 +1029,8 @@ const Board = (() => {
       if (pts.size < 2) pinch = null;
       if (pts.size === 0) {
         if (!moved && downAt) {
-          if (cutMode) { const t = pickTape(p[0], p[1]); if (t && cut(t)) cutMode = false; }
-          else { const h = pick(p[0], p[1]); if (h) tap(h.t, h.dir); }
+          if (cutMode) { const t = pickTape(p[0], p[1]); if (t && cut(t)) { cutMode = false; lastCut = time; } }
+          else if (time - lastCut > 0.35) { const h = pick(p[0], p[1]); if (h) tap(h.t, h.dir); }   // a fast second tap after a cut does nothing
         }
         downAt = null; cutTarget = null;
         if (cam.s < cam.fit) { cam.s = cam.fit; clampCam(); }
@@ -664,10 +1047,13 @@ const Board = (() => {
   }
 
   let last = performance.now();
+  const perf = { fps: 60, ms: 0 };   // dev panel readout: frames per second and the cost of one update + render
+  let lowPower = false;
   function loop(now) {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
     requestAnimationFrame(loop); // schedule first: one bad frame must never stop the board
-    if (level) { update(dt); render(); }
+    if (raw > 0 && raw < 1) perf.fps += (1 / raw - perf.fps) * 0.08;
+    if (level) { const t0 = performance.now(); update(dt); render(); perf.ms += (performance.now() - t0 - perf.ms) * 0.1; }
   }
   function emit(k, ...a) { if (ev[k]) ev[k](...a); }
   return {
@@ -675,12 +1061,22 @@ const Board = (() => {
     get materials() { return Object.fromEntries(Object.entries(MATS).map(([k, v]) => [k, v.name])); },
     get material() { return material; },
     set material(k) { if (MATS[k]) { material = k; try { localStorage.setItem('lt_material', k); } catch (e) { } dispatchEvent(new Event('lt-material')); } },
-    previewMaterial, paintPath,
+    get camMode() { return camMode; }, set camMode(v) { camMode = v; if (level) fitCamera(true); },
+    get camScale() { return camScale; }, set camScale(v) { camScale = +v; if (level) fitCamera(true); },
+    perf, get dpr() { return dpr; }, get lowPower() { return lowPower; }, set lowPower(v) { lowPower = !!v; resize(); },
+    get materialInfo() { return Object.fromEntries(Object.entries(MATS).map(([k, v]) => [k, { name: v.name, desc: v.desc || '' }])); },
+    get bgs() { return BGS; }, get bg() { return bgKey; }, get bgCss() { return BGS[bgKey].css; },
+    set bg(k) { if (BGS[k]) { bgKey = k; try { localStorage.setItem('lt_bg', k); } catch (e) { } dispatchEvent(new Event('lt-material')); } },
+    previewMaterial, paintPath, DEV, tutorialActive: () => !!(tutorial && !tutorial.done && tutorial.type !== 3),
     get hearts() { return hearts; }, get tapes() { return tapes; }, get level() { return level; },
     set frozen(v) { frozen = v; }, get frozen() { return frozen; },
     set cutMode(v) { cutMode = !!v; cutTarget = null; }, get cutMode() { return cutMode; },
     clear() { level = null; tapes = []; g && g.clearRect(0, 0, cv.width, cv.height); UIHand(null); },
     // test helpers
+    _setHearts: n => { hearts = n; },
+    _pickTape: (px, py) => { const t = pickTape(px, py); return t && t.id; },
+    _screenOf: (x, y) => [sx(x), sy(y)],
+    _burst: (id) => { const t = tapes.find(u => u.id === id) || tapes[0]; if (t) burst(t, startPos(t), t.rS); },
     _tap: (id, dir) => { const t = tapes.find(u => u.id === id); if (t && t.state === 'idle') tap(t, dir); },
     _routeClear: routeClear,
   };
