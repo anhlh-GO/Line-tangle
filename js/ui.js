@@ -244,7 +244,10 @@ const UI = (() => {
     // centred in the window, so the PC shows exactly what a phone shows.
     const H = innerHeight, landscape = innerWidth / H > 0.75;
     const W = landscape ? Math.round(H * 390 / 844) : innerWidth, ins = safeInsets();
-    app.style.width = W + 'px'; app.style.height = H + 'px'; app.style.marginTop = '0'; app.style.marginLeft = ((innerWidth - W) / 2) + 'px';
+    // dev rail (?dev=1): slide the frame left when the centred frame leaves too little room for the 380px rail on its right
+    let mL = (innerWidth - W) / 2;
+    if (landscape && /[?&](dev|preview)=1\b/.test(location.search)) { const fit = innerWidth - W - 420; if (fit >= 0 && fit < mL) mL = fit; }
+    app.style.width = W + 'px'; app.style.height = H + 'px'; app.style.marginTop = '0'; app.style.marginLeft = mL + 'px';
     const uW = W - ins.l - ins.r, uH = H - ins.t - ins.b;
     const s = Math.min(uW / REF_W, uH / 1920);
     refH = H / s;

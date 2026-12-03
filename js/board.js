@@ -107,17 +107,38 @@ const Board = (() => {
     }
     return [x0, y0, x1, y1]; // endpoint radii are covered by view.pad
   }
-  let camMode = 'fit', camScale = 1.25;
+  let camMode = 'auto', camScale = 1.25;
+  const INTRO_HOLD = 0.6, INTRO_DUR = 0.9;   // auto mode: overview stays this long after the opening, then zooms in
   function fitCamera(reset) {
     const [x0, y0, x1, y1] = bounds();
     const aw = Math.max(50, view.w - 2 * view.pad), ah = Math.max(50, view.h - 2 * view.pad);
     const s = Math.min(aw / (x1 - x0), ah / (y1 - y0));
     // camera mode (dev panel): 'fit' = whole picture fills the board; 'orig' = one fixed board scale for every level
-    // (108 design units per board unit x camScale), so big pictures overflow and are panned / pinched like the original
-    const tgt = camMode === 'orig' ? 108 * (window.UI && UI.scale ? UI.scale : 0.4) * camScale : s;
-    cam.fit = s; cam.minS = Math.min(s, tgt) * 0.9; cam.maxS = Math.max(s * 4, tgt * 3, 140);
-    if (reset || cam.s < cam.minS) { cam.s = tgt; cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; cam.cx = cam.x; cam.cy = cam.y; }
+    // (108 design units per board unit x camScale), so big pictures overflow and are panned / pinched like the original;
+    // 'auto' (default) = the same fixed play scale P for every level: a picture bigger than the board opens zoomed out on the
+    // whole picture, then zooms in to P; a picture that already fits at P simply opens at P (no zoom)
+    const P = 108 * (window.UI && UI.scale ? UI.scale : 0.4) * camScale;
+    const tgt = camMode === 'orig' ? P : camMode === 'auto' ? Math.min(s, P) : s;
+    cam.fit = s; cam.ref = camMode === 'auto' ? P : s;   // ref: the scale at which strands / balls have their standard size
+    cam.base = Math.min(s, tgt);                          // never rest below this (released pinch snaps back)
+    cam.minS = cam.base * 0.9; cam.maxS = Math.max(s * 4, P * 3, 140);
+    if (reset) {
+      cam.s = tgt; cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; cam.cx = cam.x; cam.cy = cam.y;
+      cam.intro = camMode === 'auto' && s < P * 0.98 ? { from: s, to: P, t: -INTRO_HOLD } : null;
+    } else {
+      if (cam.intro) { cam.intro.from = s; cam.intro.to = P; if (cam.intro.t <= 0) cam.s = s; }
+      else if (camMode === 'auto' && !cam.user) cam.s = P;   // resize: the resting scale in auto mode is always P
+      if (cam.s < cam.minS) cam.s = tgt;
+    }
+    if (reset) cam.user = false;
     clampCam();
+  }
+  function stepIntro(dt) {   // auto mode: ease the overview into the play scale once the board has opened
+    const I = cam.intro; if (!I || opening < 1) return;
+    I.t += dt; if (I.t <= 0) return;
+    const k = Math.min(1, I.t / INTRO_DUR), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    cam.s = I.from + (I.to - I.from) * e; clampCam();
+    if (k >= 1) cam.intro = null;
   }
   function clampCam() {
     const [x0, y0, x1, y1] = bounds();
@@ -192,6 +213,7 @@ const Board = (() => {
   function update(dt) {
     time += dt;
     if (opening < 1) opening = Math.min(1, opening + dt / 0.9);
+    stepIntro(dt); stepGlide(dt);
     const allCommitted = tapes.every(t => t.state === 'gone' || t.state === 'done' || (t.state === 'move' && t.clear));
     for (const t of tapes) {
       if (t.flash > 0) t.flash -= dt; if (t.shake > 0) t.shake -= dt; if (t.tapGlow > 0) t.tapGlow -= dt;
@@ -248,10 +270,33 @@ const Board = (() => {
   // sizes/speeds are design px (x D()), positions are relative to the ball's screen point, so zoom does not matter
   // demo-theme particles live in BOARD units (x, y, velocities, sizes), like the demo: fluff, small gold stars, a colour ring
   function demoFx(x, y, parts, dur) { fx.push({ k: 'dfx', x, y, parts, t: 0, dur }); }
+  // clear effect (dev option): one look on every theme, none of the particle looks has a star any more.
+  // confetti (default) / wool tufts / fluff + small gold stars / one glossy star / one knitted star /
+  // pastel smoke in blue or pink (soft clouds that puff up, drift upward and fade)
+  const FX_STYLES = ['confetti', 'wool', 'fluff', 'star', 'staryarn', 'smokeblue', 'smokepink'];
+  let fxStyle = 'confetti';
+  if (DEV) try { let v = localStorage.getItem('lt_fx'); if (v === 'smoke') v = 'smokeblue'; if (FX_STYLES.includes(v)) fxStyle = v; } catch (e) { }
+  const SMOKE = { smokeblue: [168, 214, 245], smokepink: [247, 182, 207] };
   function burst(t, p, r) {
-    const R = Math.random, c = hue(t), k = r / BALL_R, mat = material, parts = [], stars = [];
-    if (MATS[mat].demo) {
-      const col = thCol(t.pal, mat === 'cozy');
+    const R = Math.random, c = hue(t), k = r / BALL_R, parts = [], stars = [];
+    const look = fxStyle, sz = Math.max(0.7, Math.min(1.3, k));
+    if (SMOKE[look]) {
+      const base = SMOKE[look];
+      for (let i = 0; i < 14; i++) {
+        const a = R() * 6.28, v = 2.4 + R() * 2.4;
+        parts.push({ kind: 'smoke', soft: true, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 - 0.6, rise: 0.6 + R() * 0.5, life: 0.85 + R() * 0.45, r: 0.2 + R() * 0.14, grow: 1.5 + R() * 0.8, c: mix(base, [255, 255, 255], R() * 0.3), drag: 0.9, delay: R() * 0.1 });
+      }
+      demoFx(p[0], p[1], parts, 1.3);
+      return;
+    }
+    if (look === 'star' || look === 'staryarn') {   // just the one star rising from the ball (glossy candy or knitted)
+      fx.push({ k: 'pop', mat: look === 'staryarn' ? 'yarn' : 'flat', noRing: true, x: p[0], y: p[1], c, sz, parts: [],
+        stars: [{ x: 0, vx: (R() - 0.5) * 60, vy: -(340 + R() * 80), s: 38, delay: 0, rot: (R() - 0.5) * 0.6, spin: (R() - 0.5) * 2 }], t: 0, dur: 1.25 });
+      return;
+    }
+    const mat = look === 'wool' ? 'yarn' : 'flat';
+    if (look === 'fluff') {
+      const col = thCol(t.pal, material === 'cozy');
       for (let i = 0; i < 14; i++) { const a = R() * 6.28, v = 1.6 + R() * 2.4; parts.push({ kind: 'fluff', vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.55 + R() * 0.3, r: 0.07 + R() * 0.07, c: mix(col, [255, 255, 255], R() * 0.35), drag: 0.86 }); }
       for (let i = 0; i < 5; i++) { const a = R() * 6.28; parts.push({ kind: 'star', vx: Math.cos(a) * 2.4, vy: Math.sin(a) * 2.4 + 1, life: 0.7, r: 0.1, c: [255, 216, 77], drag: 0.9, rot: R() * 6.28, vr: 6 }); }
       parts.push({ kind: 'ring', life: 0.45, r: 0.15, r2: 0.75, c: col });
@@ -273,8 +318,7 @@ const Board = (() => {
           rot: R() * 6.28, spin: (R() - 0.5) * 16 });
       }
     }
-    stars.push({ x: 0, vx: (R() - 0.5) * 60, vy: -(340 + R() * 80), s: 38, delay: 0, rot: (R() - 0.5) * 0.6, spin: (R() - 0.5) * 2 });   // one star per cleared rope
-    fx.push({ k: 'pop', mat, x: p[0], y: p[1], c, sz: Math.max(0.7, Math.min(1.3, k)), parts, stars, t: 0, dur: 1.25 });
+    fx.push({ k: 'pop', mat, x: p[0], y: p[1], c, sz, parts, stars, t: 0, dur: 1.25 });
   }
   // star sprites: flat = glossy candy star PNG; yarn = knitted Star_Yarn.png tinted to the rope colour, else (PNG missing) a star wound
   // from the gold yarn cord (three nested outlines over a warm wool fill), built once the yarn textures are loaded
@@ -323,7 +367,7 @@ const Board = (() => {
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
     if (f.mat !== 'yarn') {   // white flash ring
       const q = Math.min(1, T / 0.32);
-      if (q < 1) { g.strokeStyle = `rgba(255,255,255,${(0.9 * (1 - q)).toFixed(3)})`; g.lineWidth = 10 * u * (1 - q) + 1; g.beginPath(); g.arc(X, Y, (18 + 70 * (1 - Math.pow(1 - q, 3))) * u, 0, 7); g.stroke(); }
+      if (q < 1 && !f.smoke && !f.noRing) { g.strokeStyle = `rgba(255,255,255,${(0.9 * (1 - q)).toFixed(3)})`; g.lineWidth = 10 * u * (1 - q) + 1; g.beginPath(); g.arc(X, Y, (18 + 70 * (1 - Math.pow(1 - q, 3))) * u, 0, 7); g.stroke(); }
       for (const p of f.parts) {
         const tt = Math.min(T, 0.9), dist = p.v * (1 - Math.exp(-3.2 * tt)) / 3.2, fall = 260 * tt * tt;
         const px = X + Math.cos(p.a) * dist * u, py = Y + (Math.sin(p.a) * dist + fall) * u, al = Math.max(0, 1 - Math.max(0, T - 0.45) / 0.45);
@@ -379,7 +423,16 @@ const Board = (() => {
       const pr = T / q.life, a = 1 - pr, n = T * 60, dr = q.drag || 0.9, k = (1 - Math.pow(dr, n)) / (1 - dr) / 60;
       const X = sx(f.x + (q.vx || 0) * k), Y = sy(f.y + (q.vy || 0) * k);
       g.save();
-      if (q.kind === 'ring') {
+      if (q.kind === 'smoke') {   // soft cloud: grows, drifts up, fades
+        const tt = T - (q.delay || 0);
+        if (tt > 0) {
+          const pq = Math.min(1, tt / q.life), Yr = Y - q.rise * tt * tt * S * 0.6, rr = q.r * (0.5 + q.grow * (1 - Math.pow(1 - pq, 2))) * S;
+          g.globalAlpha = (q.soft ? 0.5 : 0.85) * Math.min(1, tt / 0.08) * Math.pow(1 - pq, 1.3);   // pastel smoke stays faint
+          const gr = g.createRadialGradient(X - rr * 0.25, Yr - rr * 0.3, rr * 0.05, X, Yr, rr);
+          gr.addColorStop(0, css(mix(q.c, [255, 255, 255], 0.35))); gr.addColorStop(0.5, css(q.c, 0.9)); gr.addColorStop(1, css(q.c, 0));
+          g.fillStyle = gr; g.beginPath(); g.arc(X, Yr, rr, 0, 7); g.fill();
+        }
+      } else if (q.kind === 'ring') {
         g.globalAlpha = a * 0.8; g.strokeStyle = css(q.c); g.lineWidth = (0.06 * a + 0.01) * S;
         g.beginPath(); g.arc(X, Y, (q.r + (q.r2 - q.r) * (1 - Math.pow(1 - pr, 3))) * S, 0, 7); g.stroke();
       } else if (q.kind === 'star') {
@@ -418,10 +471,35 @@ const Board = (() => {
   function showHint() {
     const h = findHint(); if (!h) return false;
     hint = Object.assign(h, { t0: time }); stats.hintsUsed++;
-    // make sure the ball is on screen
-    const p = h.dir > 0 ? startPos(h.t) : endPos(h.t);
-    if (sx(p[0]) < 20 || sx(p[0]) > W - 20 || sy(p[1]) < view.top || sy(p[1]) > H - view.bottom) { cam.x = p[0]; cam.y = p[1]; clampCam(); }
+    focusHint();
     return true;
+  }
+  // camera follows the hint: when the hinted strand (or its ball) is off the board view - e.g. the player zoomed / panned
+  // away - glide so the strand is centred, zooming out just enough to show it whole (never below the resting scale)
+  function focusHint(force = false) {
+    if (!hint || !tapes.includes(hint.t)) return false;
+    const t = hint.t, p = hint.dir > 0 ? startPos(t) : endPos(t), pts = [p];
+    for (let i = 0; i <= 24; i++) pts.push(at(t, t.L * i / 24));
+    const m = 24 + (t.rS || BALL_R) * cam.s;
+    const off = q => sx(q[0]) < view.x + m || sx(q[0]) > view.x + view.w - m || sy(q[1]) < view.y + m || sy(q[1]) > view.y + view.h - m;
+    if (!force && !pts.some(off)) return true;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const pad = 2 * BALL_R + 0.6, aw = Math.max(50, view.w - 2 * view.pad), ah = Math.max(50, view.h - 2 * view.pad);
+    const fitS = Math.min(aw / (x1 - x0 + pad), ah / (y1 - y0 + pad));
+    const s1 = Math.max(cam.base || cam.minS, Math.min(cam.s, fitS));
+    const whole = fitS >= s1, cx = whole ? (x0 + x1) / 2 : p[0], cy = whole ? (y0 + y1) / 2 : p[1];
+    cam.intro = null;
+    cam.glide = { x0: cam.x, y0: cam.y, s0: cam.s, x1: cx, y1: cy, s1, t: 0 };
+    return true;
+  }
+  function stepGlide(dt) {
+    const G = cam.glide; if (!G) return;
+    G.t = Math.min(1, G.t + dt / 0.45);
+    const e = 1 - Math.pow(1 - G.t, 3);
+    cam.s = G.s0 + (G.s1 - G.s0) * e; cam.x = G.x0 + (G.x1 - G.x0) * e; cam.y = G.y0 + (G.y1 - G.y0) * e;
+    clampCam();
+    if (G.t >= 1) cam.glide = null;
   }
   function tutorialTarget() { // the cued ball always has a clear path under the move rules (authored tape if it qualifies)
     if (!tutorial || tutorial.done || opening < 1) return null;
@@ -435,7 +513,7 @@ const Board = (() => {
   // ---------- Cut booster: remove one tape outright ----------
   function pickTape(px, py) { // idle tape (line or ball) under the finger; where ropes overlap, the one drawn on top wins
     const x = wx(px), y = wy(py), lim = Math.max(0.3, 30 / cam.s);
-    const tight = Math.max(0.12, 1.4 * 6 * (window.UI && UI.scale ? UI.scale : 0.4) / (cam.fit || cam.s) * MATS[material].wf); // ~ visible half width
+    const tight = Math.max(0.12, 1.4 * 6 * (window.UI && UI.scale ? UI.scale : 0.4) / (cam.ref || cam.s) * MATS[material].wf); // ~ visible half width
     let best = null, bd = lim, top = null, topI = -1;
     tapes.forEach((t, i) => {
       if (t.state !== 'idle') return;
@@ -862,7 +940,7 @@ const Board = (() => {
   // ---------- render: Cartoon 2D ----------
   // Sizes are design px of the 1080-wide UI (UI.scale converts to screen px) and grow with zoom (z):
   // stroke 12 total with a 2-unit darker outline each side, endpoint diameter 28 (small) / ~54 (large, from level data).
-  const D = () => (window.UI && UI.scale ? UI.scale : 0.4) * (cam.s / (cam.fit || cam.s));
+  const D = () => (window.UI && UI.scale ? UI.scale : 0.4) * (cam.s / (cam.ref || cam.s));
   // in the dev preview both materials use the same colour set (the wool tints), so the comparison shows the material only
   const hue = t => (DEV && YARN_TINT.get(t.pal)) || t.pal.ball, edge = t => mix(hue(t), t.pal.dark, 0.75);
   function drawBall(t, x, y, r, extra = {}) {
@@ -897,10 +975,17 @@ const Board = (() => {
     if (t.state === 'gone' || t.state === 'done') return null;
     return t.dir > 0 ? [t.d, t.L] : [0, t.L - t.d];
   }
+  // a zoomed-in picture is larger than the board: clip every stroke to the board band (full width, viewport height) so
+  // strands never paint over the HUD above or the booster row below
   function render() {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
     if (!level) return;
+    g.save(); g.beginPath(); g.rect(0, view.y, W, view.h); g.clip();
+    drawBoard();
+    g.restore();
+  }
+  function drawBoard() {
     g.lineCap = 'round'; g.lineJoin = 'round';
     const op = opening, ease = 1 - Math.pow(1 - op, 3), d = D();
     const LW = 12 * d, OL = 2 * d, M = MATS[material];
@@ -1020,7 +1105,7 @@ const Board = (() => {
       } else if (downAt && pts.size === 1) {
         const dx = p[0] - downAt.p[0], dy = p[1] - downAt.p[1];
         if (Math.hypot(dx, dy) > 8) moved = true;
-        if (moved && cam.s > cam.fit * 1.02) { cam.x = downAt.cam.x - dx / cam.s; cam.y = downAt.cam.y + dy / cam.s; clampCam(); }
+        if (moved && cam.s > cam.fit * 1.02) { cam.intro = null; cam.glide = null; cam.user = true; cam.x = downAt.cam.x - dx / cam.s; cam.y = downAt.cam.y + dy / cam.s; clampCam(); }
       }
     });
     const up = e => {
@@ -1033,13 +1118,14 @@ const Board = (() => {
           else if (time - lastCut > 0.35) { const h = pick(p[0], p[1]); if (h) tap(h.t, h.dir); }   // a fast second tap after a cut does nothing
         }
         downAt = null; cutTarget = null;
-        if (cam.s < cam.fit) { cam.s = cam.fit; clampCam(); }
+        if (cam.s < cam.base) { cam.s = cam.base; clampCam(); }
       }
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', e => { e.preventDefault(); const p = rel(e); zoomAt(p[0], p[1], cam.s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
   }
-  function zoomAt(px, py, s) {
+  function zoomAt(px, py, s) {   // pinch / wheel: the player takes over the camera (cancels the opening zoom)
+    cam.intro = null; cam.glide = null; cam.user = true;
     const x = wx(px), y = wy(py);
     cam.s = Math.max(cam.minS, Math.min(cam.maxS, s));
     cam.x = x - (px - vcx()) / cam.s; cam.y = y + (py - vcy()) / cam.s;
@@ -1060,7 +1146,11 @@ const Board = (() => {
     init, load, resize, setViewInsets, setViewport, showHint, refill, findHint, progress, summary, ev,
     get materials() { return Object.fromEntries(Object.entries(MATS).map(([k, v]) => [k, v.name])); },
     get material() { return material; },
+    get fxStyles() { return FX_STYLES.slice(); },
+    get fxStyle() { return fxStyle; },
+    set fxStyle(v) { if (FX_STYLES.includes(v)) { fxStyle = v; try { localStorage.setItem('lt_fx', v); } catch (e) { } } },
     set material(k) { if (MATS[k]) { material = k; try { localStorage.setItem('lt_material', k); } catch (e) { } dispatchEvent(new Event('lt-material')); } },
+    get cam() { return cam; },   // read-only peek for the dev panel / debugging
     get camMode() { return camMode; }, set camMode(v) { camMode = v; if (level) fitCamera(true); },
     get camScale() { return camScale; }, set camScale(v) { camScale = +v; if (level) fitCamera(true); },
     perf, get dpr() { return dpr; }, get lowPower() { return lowPower; }, set lowPower(v) { lowPower = !!v; resize(); },
@@ -1071,6 +1161,7 @@ const Board = (() => {
     get hearts() { return hearts; }, get tapes() { return tapes; }, get level() { return level; },
     set frozen(v) { frozen = v; }, get frozen() { return frozen; },
     set cutMode(v) { cutMode = !!v; cutTarget = null; }, get cutMode() { return cutMode; },
+    focusHint, get hintActive() { return !!(hint && tapes.includes(hint.t) && hint.t.state === 'idle'); },
     clear() { level = null; tapes = []; g && g.clearRect(0, 0, cv.width, cv.height); UIHand(null); },
     // test helpers
     _setHearts: n => { hearts = n; },

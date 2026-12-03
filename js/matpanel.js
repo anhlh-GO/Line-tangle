@@ -18,10 +18,17 @@
   <p class="mp-lede">Mỗi level là một hình vẽ bằng dây. Bấm bi ở đầu dây: dây chạy dọc đường của nó và rời bàn. Nếu đường chạy đụng bi của dây khác thì dây dội lại và mất một tim, nên phải gỡ từ ngoài vào.</p>
 
   <h3>Theme</h3><div class="mp-list" id="mpThemes" role="radiogroup" aria-label="Theme"></div>
-  <h3>Background</h3><div class="mp-bgs" id="mpBgs" role="radiogroup" aria-label="Background"></div>
+  <h3>Background gameplay</h3><div class="mp-bgs" id="mpBgs" role="radiogroup" aria-label="Background gameplay"></div>
   <p class="mp-note">Nền chọn riêng, không đổi theo theme.</p>
+  <h3>Background menu</h3><div class="mp-bgs" id="mpMenuBgs" role="radiogroup" aria-label="Background menu"></div>
+  <p class="mp-note">Chỉ áp dụng cho màn Home. Mặc định = ảnh nền Home gốc.</p>
   <h3>Thanh tiến trình</h3>
   <div class="mp-chips" id="mpPbar"><button class="mp-chip mp-tog" data-v="normal">Thường (sọc hồng)</button><button class="mp-chip mp-tog" data-v="yarn">Len (dây thừng + cuộn len)</button><button class="mp-chip mp-tog" data-v="rope">Dây hồng (ảnh mới)</button></div>
+  <h3>Hiệu ứng gỡ dây</h3>
+  <div class="mp-chips" id="mpFx"><button class="mp-chip mp-tog" data-v="confetti">Pháo giấy</button><button class="mp-chip mp-tog" data-v="wool">Bông len</button><button class="mp-chip mp-tog" data-v="fluff">Bông + sao nhỏ</button><button class="mp-chip mp-tog" data-v="star">Sao thường</button><button class="mp-chip mp-tog" data-v="staryarn">Sao len</button><button class="mp-chip mp-tog" data-v="smokeblue">Khói xanh</button><button class="mp-chip mp-tog" data-v="smokepink">Khói hồng</button></div>
+  <h3>Trái tim</h3>
+  <div class="mp-chips" id="mpHeart"></div>
+  <p class="mp-note">Theo theme: tim đổi theo theme dây đang chọn (Phẳng dùng tim đỏ bóng). Ảnh ở <code>assets/art/Gameplay/Hearts</code>.</p>
 
   <h3>Cách chơi</h3>
   <ol class="mp-how">
@@ -93,16 +100,41 @@
     b.addEventListener('click', () => { Board.bg = key; });
     $('#mpBgs').appendChild(b); bgs.push({ key, b });
   }
+  const menuBgs = [];   // same choices, Home only (LT.menuBg)
+  for (const [key, v] of Object.entries(Board.bgs)) {
+    const b = document.createElement('button'); b.className = 'mp-bg'; b.type = 'button'; b.setAttribute('role', 'radio');
+    b.innerHTML = `<i style="background:${key === 'default' ? '#FBEBDD url(assets/art/Home/Background_Thread_Full.png) center/cover' : (v.css || v.swatch)}"></i>${v.name}`;
+    b.addEventListener('click', () => { if (LT()) { LT().menuBg = key; syncThemes(); } });
+    $('#mpMenuBgs').appendChild(b); menuBgs.push({ key, b });
+  }
   const on = (b, v) => { b.classList.toggle('on', !!v); b.setAttribute('aria-pressed', String(!!v)); };
   function syncThemes() {
     for (const it of themes) on(it.b, Board.material === it.key);
     for (const it of bgs) on(it.b, Board.bg === it.key);
+    for (const it of menuBgs) on(it.b, (LT() ? LT().menuBg : 'default') === it.key);
   }
   function drawThemes() { for (const it of themes) Board.previewMaterial(it.cv, it.key, 'purple1', true); syncThemes(); }
 
   // ---------------------------------------------------------------- progress bar style
   const syncPbar = () => { for (const b of $('#mpPbar').children) on(b, LT() && LT().pbar === b.dataset.v); };
   for (const b of $('#mpPbar').children) b.onclick = () => { if (LT()) { LT().pbar = b.dataset.v; syncPbar(); } };
+
+  // ---------------------------------------------------------------- clear effect (Board.fxStyle, saved per browser)
+  const syncFx = () => { for (const b of $('#mpFx').children) on(b, Board.fxStyle === b.dataset.v); };
+  const tryFx = () => { const t = (Board.tapes || []).find(u => u.state !== 'gone' && u.state !== 'done') || (Board.tapes || [])[0]; if (t) Board._burst(t.id); };
+  for (const b of $('#mpFx').children) b.onclick = () => { Board.fxStyle = b.dataset.v; syncFx(); tryFx(); };
+  syncFx();
+
+  // ---------------------------------------------------------------- heart style (one chip per theme pair + default + follow theme)
+  const HEARTS = [['default', 'Mặc định', 'Gameplay/Top_Heart_Full'], ['auto', 'Theo theme', null],
+    ...['yarn', 'button', 'ropebtn', 'ropeyarn', 'starknit', 'buttons', 'cozy'].map(k => [k, (info[k] && info[k].name) || k, `Gameplay/Hearts/${k}_full`])];
+  for (const [v, label, img] of HEARTS) {
+    const b = document.createElement('button'); b.className = 'mp-chip mp-tog mp-heart'; b.type = 'button'; b.dataset.v = v;
+    b.innerHTML = (img ? `<img src="assets/art/${img}.png" alt="" width="22" height="20">` : '') + label;
+    b.onclick = () => { if (LT()) { LT().heart = v; syncHeart(); } };
+    $('#mpHeart').appendChild(b);
+  }
+  const syncHeart = () => { for (const b of $('#mpHeart').children) on(b, LT() && LT().heart === b.dataset.v); };
 
   // ---------------------------------------------------------------- wallet
   const fmtT = ms => { const s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return `${m}:${String(s % 60).padStart(2, '0')}`; };
@@ -120,7 +152,9 @@
     ['Hết coin', L => { L.save.coins = 0; }],
     ['Mất hết tim', L => { L.save.lives = 0; L.save.lifeAt = Date.now(); }],
     ['Đầy tim', L => { L.save.lives = L.ECON.MAX_LIVES; L.save.lifeAt = 0; }],
-    ['+3 Hint +3 Cut', L => { L.save.hints += 3; L.save.cuts += 3; }],
+    // also unlocks the booster, otherwise a locked one (before level 4 / 7) keeps hiding its count
+    ['+3 Hint', L => { L.save.hints += 3; L.save.unlocked = Object.assign({}, L.save.unlocked, { hint: true }); }],
+    ['+3 Cut', L => { L.save.cuts += 3; L.save.unlocked = Object.assign({}, L.save.unlocked, { cut: true }); }],
     ['Bỏ gỡ quảng cáo', L => { L.save.noAds = false; }],
     ['Mở hết level', L => { L.save.idx = Math.max(L.save.idx, STATS.length - 1); }],
     ['Reset demo', () => {
@@ -129,7 +163,7 @@
   ];
   for (const [label, fn] of WALLET) {
     const b = document.createElement('button'); b.className = 'mp-chip'; b.type = 'button'; b.textContent = label;
-    b.addEventListener('click', () => { const L = LT(); if (!L) return; if (fn(L)) return; L.persist(); L.refreshHome(); syncWallet(); });
+    b.addEventListener('click', () => { const L = LT(); if (!L) return; if (fn(L)) return; L.persist(); L.refreshHome(); L.refreshCoins(); L.updateBoosters && L.updateBoosters(); syncWallet(); });
     $('#mpWalletBtns').appendChild(b);
   }
 
@@ -221,11 +255,11 @@
 
   // ---------------------------------------------------------------- camera
   const camBtns = (box, list, set) => { for (const [v, label] of list) { const b = document.createElement('button'); b.className = 'mp-chip mp-tog'; b.type = 'button'; b.textContent = label; b.dataset.v = v; b.onclick = () => { set(v); syncCam(); }; $(box).appendChild(b); } };
-  camBtns('#mpCamMode', [['fit', 'Vừa màn'], ['orig', 'Cố định như game gốc']], v => { Board.camMode = v; });
+  camBtns('#mpCamMode', [['auto', 'Tự động (toàn map → zoom)'], ['fit', 'Vừa màn'], ['orig', 'Cố định như game gốc']], v => { Board.camMode = v; });
   camBtns('#mpCamScale', [['1', '1.0'], ['1.1', '1.1'], ['1.25', '1.25']], v => { Board.camScale = v; });
   function syncCam() {
     for (const b of $('#mpCamMode').children) on(b, b.dataset.v === Board.camMode);
-    for (const b of $('#mpCamScale').children) { on(b, +b.dataset.v === Board.camScale); b.disabled = Board.camMode !== 'orig'; }
+    for (const b of $('#mpCamScale').children) { on(b, +b.dataset.v === Board.camScale); b.disabled = Board.camMode === 'fit'; }
   }
 
   // ---------------------------------------------------------------- performance + auto-play
@@ -262,7 +296,7 @@
   let lastLv = -1;
   setInterval(() => {
     if (el.style.display === 'none') return;
-    syncWallet(); syncPerf(); syncPbar();
+    syncWallet(); syncPerf(); syncPbar(); syncHeart();
     if (!ecoDone) drawEco();   // the game (window.LT) may finish booting after the level stats arrive
     const c = LT() && LT().cur(), i = c && c.kind !== 'daily' ? c.idx : -1;   // follow the level being played
     if (i >= 0 && i !== lastLv && i < STATS.length) { lastLv = i; $('#mpSel').value = String(i); $('#mpLvNote').textContent = lvText(i); drawCharts(); }

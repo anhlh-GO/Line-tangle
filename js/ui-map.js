@@ -25,6 +25,7 @@ window.UIMAP = {
     // compact action faces (radius comes from the slot: 20 prices, 22 popup actions, 24 Home CTA / square tiles)
     'face.green':       { fit: 'face', top: '#74DE32', bottom: '#36BE13', edge: '#1F8A08', bevel: '#23930A', fallback: { bg: '#36BE13', radius: '22px' } },
     'face.coral':       { fit: 'face', top: '#FF8F85', bottom: '#E95650', edge: '#B4302B', bevel: '#C23A35', fallback: { bg: '#E95650', radius: '22px' } },
+    'face.orange':      { fit: 'face', top: '#FFB84A', bottom: '#F58A14', edge: '#C25E05', bevel: '#D36C0A', fallback: { bg: '#F58A14', radius: '22px' } },
     'face.cream':       { fit: 'face', top: '#FFFBF4', bottom: '#F6E5CF', edge: '#D6B98F', bevel: '#E2C8A3', fallback: { bg: '#FFF3E4', radius: '22px' } },
     // Home 'Level N' button: bright lime upper face, deeper green 12-unit lower edge
     'face.lime':        { fit: 'face', top: '#B8F23E', mid: '#8EE02A', bottom: '#5CC817', edge: '#2B7F07', bevel: '#3A960C', depth: 12, fallback: { bg: '#7AD622', radius: '34px' } },
@@ -95,16 +96,16 @@ window.UIMAP = {
                           boxShadow: 'inset 0 4px 5px rgba(130,90,40,.28), inset 0 -2px 0 rgba(255,255,255,.6), 0 2px 0 rgba(255,255,255,.7)' } },
     'progress.fill':    { fit: 'css', css: { background: 'linear-gradient(rgba(255,255,255,.42), rgba(255,255,255,.08) 45%, rgba(0,0,0,0) 60%, rgba(120,20,50,.14)), repeating-linear-gradient(-45deg, #F07795 0 17px, #DC4C72 17px 34px)',
                           backgroundSize: '100% 100%, 48.08px 48.08px',   // stripes tile in a square = one diagonal period, so the seam never shows (any width, while sliding)
-                          borderRadius: '16px', boxShadow: 'inset 0 -3px 0 rgba(150,30,60,.3), inset 0 2px 0 rgba(255,255,255,.35)', animation: 'pstripe 1.2s linear infinite' } },
+                          borderRadius: '22px', boxShadow: 'inset 0 -3px 0 rgba(150,30,60,.3), inset 0 2px 0 rgba(255,255,255,.35)', animation: 'pstripe 1.2s linear infinite' } },
     // yarn progress bar (dev option): knitted groove, a pink twisted-rope fill (seamless row 8 of Themes/rope-strip) and a pink
     // yarn ball riding the tip (cell 8 of Themes/ball-rope). Same css keys as the normal skins so a live swap leaves nothing behind.
     'progress.track.yarn': { fit: 'css', css: { background: '#F1E3CD url(assets/art/Materials/Yarn/Yarn_Board_Knit.png) 0 0 / 150px 150px repeat', borderRadius: '22px',
                           boxShadow: 'inset 0 4px 6px rgba(120,80,40,.32), inset 0 -2px 0 rgba(255,255,255,.55), 0 2px 0 rgba(255,255,255,.7)' } },
-    'progress.fill.yarn':  { fit: 'css', css: { background: 'url(assets/art/Themes/rope-strip.webp) 0 -256px repeat-x', backgroundSize: '268.5px 320px',
-                          borderRadius: '16px', boxShadow: 'none', animation: 'none' } },
+    'progress.fill.yarn':  { fit: 'css', css: { background: 'url(assets/art/Themes/rope-strip.webp) 0 -352px repeat-x', backgroundSize: '369.2px 440px',
+                          borderRadius: '22px', boxShadow: 'none', animation: 'none' } },
     // rope progress bar (dev option): the user's pink twisted-rope picture, cut to a seamless 3-twist tile (457 x 128, Gameplay/Progress_Yarn_Fill)
-    'progress.fill.rope':  { fit: 'css', css: { background: 'url(assets/art/Gameplay/Progress_Yarn_Fill.png) 0 50% repeat-x', backgroundSize: '114.25px 32px',
-                          borderRadius: '16px', boxShadow: 'none', animation: 'none' } },
+    'progress.fill.rope':  { fit: 'css', css: { background: 'url(assets/art/Gameplay/Progress_Yarn_Fill.png) 0 50% repeat-x', backgroundSize: '157.1px 44px',
+                          borderRadius: '22px', boxShadow: 'none', animation: 'none' } },
     'pbar.ball':           { fit: 'css', css: { background: 'url(assets/art/Themes/ball-rope.webp) -448px 0 / 560px 56px no-repeat' } },
     'home.dailyPlate':  { sprite: 'Home/Left_Daily_Label_Blank', fit: 'slice', slice: [0.45, 0.25, 0.45, 0.25], fallback: { bg: '#FFF3E4', radius: '36px' } },
     'home.noAdsPlate':  { sprite: 'Home/Right_No_Ads_Badge_Blank', fit: 'slice', slice: [0.45, 0.3, 0.45, 0.3], fallback: { bg: '#E23B33', radius: '36px' } },
@@ -120,6 +121,8 @@ window.UIMAP = {
     'icon.coin':        { sprite: 'Shared/Top_Coin_Icon', fit: 'contain', fallback: { bg: '#FFC21A', radius: '50%' } },
     'icon.heart':       { sprite: 'Gameplay/Top_Heart_Full', fit: 'contain', fallback: { text: '♥', color: '#E3262B' } },
     'icon.heartEmpty':  { sprite: 'Gameplay/Top_Heart_Empty', fit: 'contain', fallback: { text: '♥', color: '#F7B9C5' } },
+    // Quit? / Retry? popups (art: docs/Heart-Theme-Prompts.md, "Tim vỡ"); until the PNG exists the emoji stands in
+    'icon.heartBroken': { sprite: 'Gameplay/Hearts/Heart_Broken', fit: 'contain', fallback: { text: '💔', color: '#E3262B' } },
     'icon.hint':        { sprite: 'Gameplay/Bottom_Left_Hint_Icon', fit: 'contain', fallback: { text: '💡' } },
     'icon.cut':         { sprite: 'Gameplay/Bottom_Right_Cut_Icon', fit: 'contain', fallback: { text: '✂' } },
     'icon.daily':       { sprite: 'Home/Left_Daily_Challenge_Icon', fit: 'contain', fallback: { text: '★', color: '#E23B33' } },
@@ -161,18 +164,18 @@ window.UIMAP = {
     'modal.cta':           ['modal.root', ['x=420', 'y', 'W', 'H'], null, 'face.green', { radius: 22 }],  // per-screen W x H, label inset 20, size 42
     'modal.cta.coin':      ['modal.cta', [0, 0, 48, 48], null, 'icon.coin', { gap: 12 }],
     // ---- 01 Home ----
-    'home.lives':          ['screen', [56, 28, 392, 100], 'top', 'pill.cream'],
-    'home.coins':          ['screen', [632, 28, 392, 100], 'top', 'pill.cream'],
+    'home.lives':          ['screen', [104, 28, 330, 100], 'top', 'pill.cream'],
+    'home.coins':          ['screen', [650, 28, 330, 100], 'top', 'pill.cream'],
     'pill.icon':           ['pill', [12, 9, 82, 82]],
     'pill.value':          ['pill', [100, 16, 200, 68], null, null, { size: 46 }],
     'pill.plus':           ['pill', [310, 14, 72, 72], null, 'button.plus'],
-    'home.daily':          ['screen', [14, 170, 200, 196], 'top'],          // labels 37 units = 13.4 px at a 390 px phone
-    'home.noAds':          ['screen', [866, 170, 200, 196], 'top'],
-    'activity.icon':       ['activity', [57, 0, 86, 90]],
+    'home.daily':          ['screen', [14, 240, 200, 196], 'top'],          // labels 37 units = 13.4 px at a 390 px phone
+    'home.noAds':          ['screen', [866, 240, 200, 196], 'top'],
+    'activity.icon':       ['activity', [32, -32, 136, 128]],
     'activity.plate':      ['activity', [0, 88, 200, 100]],
     'activity.caption':    ['activity', [6, 96, 188, 84], null, null, { size: 37 }],
     'home.node':           ['screen', [540, 0, 0, 0], 'band'],          // centres x=540, y=282/552/824/1096/1366 (band 128..CTA top)
-    'home.cta':            ['screen', [324, 1508, 432, 136], 'bottom', 'face.lime', { radius: 42, size: 48 }],  // same width, +12 height (lower edge); label on the 124 raised face
+    'home.cta':            ['screen', [250, 1468, 580, 176], 'bottom', 'face.lime', { radius: 52, size: 48 }],  // big Play: label on the 164 raised face (+12 lower edge)
     // ---- 03/04 Shop (rebuilt to the approved demo; js/main.js > buildShop reads these) ----
     'shop.header':         ['screen', [-18, 0, 1116, 132], 'top', 'shop.header'],      // 132-high fascia, art bleeds past both edges
     'shop.awning':         ['screen', [-12, 52, 1104, 184], 'top', 'shop.awning'],    // awning bar tucked under the fascia; scallops hang 132..216
@@ -193,11 +196,11 @@ window.UIMAP = {
     'shop.card.price':     ['shop.card', ['center', 'h-120', 304, 94], null, 'shop.priceFace', { size: 46 }],  // hit 132 high
     // bottom navigation: shared 'nav.*' layer above the list (see top of file)
     // ---- 07 Gameplay ----
-    'game.wallet':         ['screen', [38, 41, 270, 88], 'top', 'pill.cream'],   // wallet, level pill and gear share centre y=85 and height 88
+    'game.wallet':         ['screen', [86, 41, 260, 88], 'top', 'pill.cream'],   // wallet, level pill and gear share centre y=85 and height 88
     'game.level':          ['screen', [368, 41, 344, 88], 'top', 'pill.cream'],
     'game.settings':       ['screen', [944, 36, 98, 98], 'top', 'button.round'],
     'game.track':          ['screen', [64, 292, 952, 44], 'top', 'progress.track'],
-    'game.fill':           ['screen', [70, 298, 940, 32], 'top', 'progress.fill'],
+    'game.fill':           ['screen', [64, 292, 952, 44], 'top', 'progress.fill'],
     'game.cutPrompt':      ['screen', [210, 350, 660, 72], 'top'],
     'game.board':          ['screen', [24, 432, 1032, 1100], 'fill'],   // whole puzzle (incl. endpoints) fitted with one uniform scale
     'game.cutBar':         ['screen', [150, 1544, 780, 84], 'bottom'],     // Cut mode prompt, directly above the booster row
