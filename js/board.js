@@ -98,6 +98,7 @@ const Board = (() => {
     linkBlockers();
     opening = 0;
     tutorial = opts.tutorial === false ? null : (L.tut || null);
+    keyCueOn = opts.keyCue !== false;
     fitCamera(true);
     emit('onProgress', 0, tapes.length);
   }
@@ -120,16 +121,17 @@ const Board = (() => {
     // 'auto' (default) = the same fixed play scale P for every level: a picture bigger than the board opens zoomed out on the
     // whole picture, then zooms in to P; a picture that already fits at P simply opens at P (no zoom)
     const P = 108 * (window.UI && UI.scale ? UI.scale : 0.4) * camScale;
-    const tgt = camMode === 'orig' ? P : camMode === 'auto' ? Math.min(s, P) : s;
-    cam.fit = s; cam.ref = camMode === 'auto' ? P : s;   // ref: the scale at which strands / balls have their standard size
+    const mode = level && level.blkIntro === 'lock' ? 'fit' : camMode;   // lock intro: whole board, so key and lock are both in view
+    const tgt = mode === 'orig' ? P : mode === 'auto' ? Math.min(s, P) : s;
+    cam.fit = s; cam.ref = mode === 'auto' ? P : s;   // ref: the scale at which strands / balls have their standard size
     cam.base = Math.min(s, tgt);                          // never rest below this (released pinch snaps back)
     cam.minS = cam.base * 0.9; cam.maxS = Math.max(s * 4, P * 3, 140);
     if (reset) {
       cam.s = tgt; cam.x = (x0 + x1) / 2; cam.y = (y0 + y1) / 2; cam.cx = cam.x; cam.cy = cam.y;
-      cam.intro = camMode === 'auto' && s < P * 0.98 ? { from: s, to: P, t: -INTRO_HOLD } : null;
+      cam.intro = mode === 'auto' && s < P * 0.98 ? { from: s, to: P, t: -INTRO_HOLD } : null;
     } else {
       if (cam.intro) { cam.intro.from = s; cam.intro.to = P; if (cam.intro.t <= 0) cam.s = s; }
-      else if (camMode === 'auto' && !cam.user) cam.s = P;   // resize: the resting scale in auto mode is always P
+      else if (mode === 'auto' && !cam.user) cam.s = P;   // resize: the resting scale in auto mode is always P
       if (cam.s < cam.minS) cam.s = tgt;
     }
     if (reset) cam.user = false;
@@ -538,7 +540,10 @@ const Board = (() => {
     const max = t.iceMax || 3, m = t.ice / max, hit = t.iceHit > 0 ? t.iceHit / 0.35 : 0, W = SW + (8 + 16 * m) * d;
     const strip = BLK.img['Ice_Strip_' + Math.min(3, t.ice)], cap = BLK.img['Ice_Cap_' + Math.min(3, t.ice)];
     g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-    if (strip) stampStrip(strip, SW * 1.55 + 4 * d, stripSample(t), 0, t.L * cam.s);   // fixed width for 3/2/1: the art gets thinner itself
+    // the strip stops at the rim of the ice chunk round each end ball, so it never shows across the ball through the chunk
+    const capR = r => { const b = ballPx(t, r), c = b * 1.3 * [308, 374, 440][Math.min(3, t.ice) - 1] / 440; return Math.max(b * 0.95, c * 0.82); };   // visible chunk radius of this stage, tucked in
+    const cS = cap ? capR(t.rS) : 0, cE = cap ? capR(t.rE) : 0;
+    if (strip && t.L * cam.s > cS + cE + 2) stampStrip(strip, SW * 1.55 + 4 * d, stripSample(t), cS, t.L * cam.s - cE);   // fixed width for 3/2/1: the art gets thinner itself
     else {
       pathRange(t, 0, t.L);
       g.lineWidth = W + 2.5 * d; g.strokeStyle = `rgba(120,185,230,${(0.3 + 0.25 * m).toFixed(3)})`; g.stroke();
@@ -614,7 +619,7 @@ const Board = (() => {
     g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.ellipse(-S * 0.33, -S * 0.1, S * 0.07, S * 0.035, -0.6, 0, 7); g.fill();
     g.restore();
   }
-  const lockPx = t => Math.max(ballPx(t, BALL_R) * 3.2, 0.55 * cam.s);   // lock width / key length base: ~0.55 board units, never smaller than 3 balls
+  const lockPx = t => Math.max(ballPx(t, BALL_R) * 3.2, 0.55 * cam.s, 64 * D());   // never tiny, even on a zoomed-out board   // lock width / key length base: ~0.55 board units, never smaller than 3 balls
   function drawBlockers(d) {
     const M = MATS[material], SW = M.ww ? M.ww * cam.s : 12 * d * M.wf;
     for (const t of tapes) if (t.state === 'idle' && t.ice > 0) drawIce(t, SW, d);
@@ -1279,7 +1284,18 @@ const Board = (() => {
         }
       }
     }
-    UIHand(null);   // the pointing-hand icon is no longer used; cues are drawn on the board
+    // lock intro: a bobbing hand points at the key until the key strand is played (the key strand is free to go)
+    const kc = keyCue();
+    if (kc) {   // hand sized from the key on screen, so it follows the zoom (pinch in -> bigger, whole board -> smaller)
+      const a = at(kc, kc.L / 2), K = lockPx(kc) * 1.25, hs = Math.max(0.4, Math.min(1.3, K * 1.5 / 80));
+      UIHand(sx(a[0]) + K * 0.1, sy(a[1]) + K * (0.45 - Math.abs(Math.sin(time * 4)) * 0.3), hs);
+    }   // fingertip taps just under the key
+    else UIHand(null);
+  }
+  let keyCueOn = true;
+  function keyCue() {
+    if (!keyCueOn || !level || level.blkIntro !== 'lock' || frozen || opening < 1 || hint) return null;
+    return tapes.find(t => t.keyFor && t.state === 'idle' && !blocked(t)) || null;
   }
   const splashCache = new Map();
   function tintSplash(img, c) {
@@ -1291,11 +1307,11 @@ const Board = (() => {
     splashCache.set(k, cv2); return cv2;
   }
   let handEl = null;
-  function UIHand(x, y) {
+  function UIHand(x, y, still) {   // still = a fixed scale (no pulse)
     if (!handEl) { handEl = document.getElementById('hand'); }
     if (x === null) { handEl.style.display = 'none'; return; }
     handEl.style.display = 'block';
-    const b = 1 + 0.12 * Math.sin(time * 7);
+    const b = still ? still : 1 + 0.12 * Math.sin(time * 7);
     handEl.style.transform = `translate(${x}px,${y}px) scale(${b})`;
   }
 
@@ -1371,6 +1387,7 @@ const Board = (() => {
     previewMaterial, paintPath, DEV, tutorialActive: () => !!(tutorial && !tutorial.done && tutorial.type !== 3),
     get hearts() { return hearts; }, get tapes() { return tapes; }, get level() { return level; },
     set frozen(v) { frozen = v; }, get frozen() { return frozen; },
+    get keyFlying() { return fx.some(f => f.k === 'keyfly'); },   // a key is on its way to a lock (that strand frees in < 1 s)
     set cutMode(v) { cutMode = !!v; cutTarget = null; }, get cutMode() { return cutMode; },
     focusHint, get hintActive() { return !!(hint && tapes.includes(hint.t) && hint.t.state === 'idle'); },
     clear() { level = null; tapes = []; g && g.clearRect(0, 0, cv.width, cv.height); UIHand(null); },
@@ -1382,5 +1399,6 @@ const Board = (() => {
     addIce, addLock, clearBlockers, blockerState: () => tapes.filter(t => t.state !== 'gone').map(t => ({ id: t.id, ice: t.ice, locked: !!t.locked, key: t.keyFor ? t.keyFor.id : null, state: t.state })),
     _tap: (id, dir) => { const t = tapes.find(u => u.id === id); if (t && t.state === 'idle') tap(t, dir); },
     _routeClear: routeClear,
+    _cut: id => { const t = tapes.find(u => u.id === id); return !!(t && cut(t)); },
   };
 })();

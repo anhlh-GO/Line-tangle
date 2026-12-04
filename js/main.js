@@ -714,6 +714,37 @@
       setTimeout(() => coach(key), 380);
     } });
   }
+  // New blocker popup (first visit of the intro level): our popup frame, NO close X, blocker name on the ribbon, a cream card
+  // with gold rays + the blocker picture, one line on how it works, green 'Got it'. Picture: assets/art/Blockers/Intro_<Kind>.png
+  // (see docs/Blocker-Art-Prompts.md); until that file exists the in-game sprites are laid out instead.
+  const NEWBLK = {
+    ice: { title: 'Frozen Strand', img: 'Intro_Ice', desc: 'Clear other strands to crack the ice.\n3 cracks and it melts!' },
+    lock: { title: 'Lock & Key', img: 'Intro_Lock', desc: 'Clear the strand with the key\nto open the lock!' },
+  };
+  function openNewBlocker(kind, then) {
+    const B = NEWBLK[kind]; if (!B) return then && then();
+    freeze(true);
+    const root = modal({ H: 900, title: B.title, wide: true, closable: false });
+    const card = K.el(root, [66, 196, 708, 470], 'mcard'); card.style.overflow = 'hidden';
+    const rays = K.mk('rays', card); Object.assign(rays.style, { left: '54px', top: '-120px', width: '600px', height: '600px' });
+    const pic = K.el(card, [54, 20, 600, 300], 'blkpic');
+    const art = f => `url(assets/art/Blockers/${f}.png)`;
+    const lay = (r, f, extra) => { const e = K.el(pic, r, 'blkpic'); Object.assign(e.style, { backgroundImage: art(f), backgroundSize: '100% 100%' }, extra || {}); return e; };
+    const probe = new Image();
+    probe.onload = () => Object.assign(pic.style, { backgroundImage: art(B.img), backgroundSize: 'contain', backgroundRepeat: 'no-repeat', backgroundPosition: 'center' });
+    probe.onerror = () => {   // fallback: the gameplay sprites
+      if (kind === 'ice') { lay([20, 95, 560, 140], 'Ice_Strip_3'); lay([-10, 75, 180, 180], 'Ice_Cap_3'); lay([430, 75, 180, 180], 'Ice_Cap_3'); }
+      else { lay([40, 60, 260, 260], 'Lock_Shackle'); lay([40, 60, 260, 260], 'Lock_Body', { filter: 'sepia(1) hue-rotate(60deg) saturate(2.2) brightness(.85)' });
+             lay([310, 130, 280, 140], 'Key', { filter: 'sepia(1) hue-rotate(60deg) saturate(2.2) brightness(.85)', transform: 'rotate(-18deg)' }); }
+    };
+    probe.src = 'assets/art/Blockers/' + B.img + '.png';
+    pic.classList.add('pop');
+    const d = tx(card, [30, 340, 648, 110], B.desc, 40, BROWN, 'multi'); d.style.lineHeight = '52px';
+    cta(root, 712, 400, 120, ['Got it'], { once: true, onTap: () => {
+      save.tut = Object.assign({}, save.tut, { ['blkpop_' + kind]: true }); persist();
+      closeModal(); freeze(false); Sfx.play('Sound_ClickButton'); then && then();
+    } });
+  }
   // spotlight: dark scrim with a round hole over the booster, a speech bubble and a tapping hand. Only the hole takes the tap;
   // it closes the spotlight and uses the booster for real.
   function coach(key) {
@@ -794,7 +825,8 @@
     if (key === 'hint') {
       if (Board.cutMode) return toast('Cancel the cut first');   // Hint is disabled while choosing a rope
       if (Board.hintActive) Board.focusHint();             // hint already showing: just bring it back into view, no charge
-      else if (Board.showHint()) { save.hints--; persist(); }   // showHint also glides the camera onto the hinted strand
+      else if (Board.showHint()) { save.hints--; persist(); }
+      else if (Board.keyFlying) return;                    // the lock is about to open: no 'try Cut', no charge   // showHint also glides the camera onto the hinted strand
       else toast('No free move - try Cut!');
     } else { Board.cutMode = !Board.cutMode; if (Board.cutMode && Board.hintActive) Board.focusHint(); }
     updateBoosters();
@@ -941,7 +973,7 @@
     setHearts(3); setProgress(0); hidePrompt(); hideTip();
     layoutBoard();
     const tutSeen = L.tut && save.tut && save.tut[L.tut.type];   // tutorial completion is remembered
-    Board.load(L, { hearts: 3, tutorial: !tutSeen });
+    Board.load(L, { hearts: 3, tutorial: !tutSeen, keyCue: !(save.tut && save.tut.blkwin_lock) });   // L21 hand until the lock intro is won once
     updateBoosters();
     Sfx.play('Sound_level');
     if (L.tut && !tutSeen) {
@@ -951,7 +983,9 @@
     } else if (d) showPrompt(DIFF[d][0] + ' level!', DIFF[d][1], 1600);
     // blocker introduction (level 11 ice, level 21 lock): the tip stays until the first ice melts / the first lock opens
     cur.blkTip = L.blkIntro && !(save.tut && save.tut['blk_' + L.blkIntro]) ? L.blkIntro : null;
-    if (cur.blkTip) { const c = cur; setTimeout(() => { if (cur === c && c.blkTip) showTip(c.blkTip); }, d ? 1700 : 600); }
+    if (L.blkIntro && !(save.tut && save.tut['blkpop_' + L.blkIntro])) {   // first time: the New blocker popup, then the tip
+      const c = cur, k = L.blkIntro; setTimeout(() => { if (cur === c && !c.ended) openNewBlocker(k, () => { if (cur === c && c.blkTip) showTip(c.blkTip); }); }, 900);
+    } else if (cur.blkTip) { const c = cur; setTimeout(() => { if (cur === c && c.blkTip) showTip(c.blkTip); }, d ? 1700 : 600); }
     // first visit of an unlock level: the popup opens once the board has drawn in
     const gift = kind === 'main' ? Object.keys(UNLOCK).find(k => UNLOCK[k] === idx && !unlocked(k)) : null;
     if (gift) { const c = cur; setTimeout(() => { if (cur === c && !c.ended && !modalOpen()) openUnlock(gift); }, 1000); }
@@ -993,6 +1027,7 @@
     cur.ended = true; Board.cutMode = false; updateBoosters(); setHearts(res.hearts);
     if (cur.kind === 'main') { save.idx = cur.idx + 1; res.reward = WIN_REWARD[cur.diff || 0]; }
     if (cur.kind === 'daily' && save.dailyDone !== today) { save.dailyDone = today; res.reward = DAILY_REWARD; }
+    const BL = Board.level && Board.level.blkIntro; if (BL) save.tut = Object.assign({}, save.tut, { ['blkwin_' + BL]: true });   // intro won: no more hand cue
     save.today++; save.coins += res.reward; persist();                   // granted exactly once (cur.won guard)
     setProgress(1); Sfx.play('Sound_GameWin');
     openVictory(res);
@@ -1117,5 +1152,5 @@
   const ld = document.getElementById('loading'); ld.style.opacity = 0; setTimeout(() => ld.remove(), 450);
   addEventListener('pointerdown', () => Sfx.bgm(true), { once: true });
   if (qs.get('level') || qs.get('play')) startLevel(save.idx, 'main', { restart: true });
-  window.LT = { updateBoosters, buyBooster, get menuBg() { return menuBg; }, set menuBg(v) { if (Board.bgs[v]) { menuBg = v; try { localStorage.setItem('lt_menubg', v); } catch (e) { } applyMenuBg(); } }, get pbar() { return pbarStyle; }, set pbar(v) { pbarStyle = ['yarn', 'rope'].includes(v) ? v : 'normal'; try { localStorage.setItem('lt_pbar', pbarStyle); } catch (e) { } applyPbar(); }, HEART_THEMES, get heart() { return heartStyle; }, set heart(v) { heartStyle = v === 'auto' || HEART_THEMES.includes(v) ? v : 'default'; try { localStorage.setItem('lt_heart', heartStyle); } catch (e) { } applyHearts(); }, ECON: { MAX_LIVES, REGEN_MS, REVIVE_COST, REVIVE_HEARTS, REFILL_COST, DAILY_REWARD, WIN_REWARD }, diffOf, tickLives, refreshCoins, toast, cur: () => cur, refreshHome, shopCtx: () => shopCtx, onWin, openFail, useBooster, BOOST, STORE, H, OFFER, grantDeal, S, N, syncNav, Board, startLevel, save, CFG, levelName, openShop, goHome, persist, openLives, openSettings, buyBooster, buyPack, buyDeal, openRevive, K, closeModal, PACKS };
+  window.LT = { openNewBlocker, updateBoosters, buyBooster, get menuBg() { return menuBg; }, set menuBg(v) { if (Board.bgs[v]) { menuBg = v; try { localStorage.setItem('lt_menubg', v); } catch (e) { } applyMenuBg(); } }, get pbar() { return pbarStyle; }, set pbar(v) { pbarStyle = ['yarn', 'rope'].includes(v) ? v : 'normal'; try { localStorage.setItem('lt_pbar', pbarStyle); } catch (e) { } applyPbar(); }, HEART_THEMES, get heart() { return heartStyle; }, set heart(v) { heartStyle = v === 'auto' || HEART_THEMES.includes(v) ? v : 'default'; try { localStorage.setItem('lt_heart', heartStyle); } catch (e) { } applyHearts(); }, ECON: { MAX_LIVES, REGEN_MS, REVIVE_COST, REVIVE_HEARTS, REFILL_COST, DAILY_REWARD, WIN_REWARD }, diffOf, tickLives, refreshCoins, toast, cur: () => cur, refreshHome, shopCtx: () => shopCtx, onWin, openFail, useBooster, BOOST, STORE, H, OFFER, grantDeal, S, N, syncNav, Board, startLevel, save, CFG, levelName, openShop, goHome, persist, openLives, openSettings, buyBooster, buyPack, buyDeal, openRevive, K, closeModal, PACKS };
 })();

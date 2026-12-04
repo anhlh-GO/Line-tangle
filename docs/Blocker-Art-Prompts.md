@@ -111,3 +111,44 @@ Canvas 1536x1024, TRANSPARENT background. The key is centred, about 1300 px long
 **Thử nhanh:** thanh dev (`?dev=1`) → mục "Blocker": thêm băng 3 nấc cho 2 dây, thêm 1 cặp khóa – chìa (chìa luôn nằm trên một dây gỡ được ngay nên không kẹt), hoặc xóa blocker.
 
 **Chưa làm:** solver `tools/solve.mjs` chưa hiểu luật blocker, nên level có blocker chưa được kiểm tự động là giải được.
+
+---
+
+## Ảnh cho popup "blocker mới" (Intro_Ice / Intro_Lock)
+
+Popup hiện 1 lần ở level giới thiệu (L11 băng, L21 khóa): khung popup của game, không có nút X, ribbon ghi tên blocker, giữa là ảnh blocker trên nền tia sáng vàng, dưới là 1 dòng giải thích và nút **Got it**. Thử nhanh: thanh dev → mục Blocker → "Popup băng" / "Popup khóa".
+
+| File | Khổ ChatGPT | File cuối | Ghi chú |
+|---|---|---|---|
+| `Intro_Ice.png` | 1536 × 1024 | 1200 × 600 (khung 2:1) | Đặt vào `assets/art/Blockers/`. Chưa có thì game ghép tạm từ ảnh băng trong gameplay |
+| `Intro_Lock.png` | 1536 × 1024 | 1200 × 600 (khung 2:1) | Như trên |
+
+Ảnh nằm trên thẻ màu kem (#F6EBDD) có tia sáng vàng xoay phía sau, nên **nền trong suốt** và chừa lề.
+
+### Prompt – Intro_Ice
+```
+Game illustration for a "new obstacle" popup in a cozy casual mobile puzzle game about untangling coloured ropes.
+Canvas 1536x1024, TRANSPARENT background (PNG with alpha). Keep everything inside the central band: the art must fit a
+1400 x 700 area centred on the canvas, with empty transparent margin all around.
+- one short, thick, glossy candy-pink rope lying horizontally with a slight gentle curve, with a round shiny ball at each end
+  (the ends of the rope), soft 3D cartoon style
+- the whole rope AND both end balls are encased in clear chunky ICE: pale icy blue to white, glossy, semi-transparent so the
+  pink rope is clearly visible inside, frosty white rim, bright highlight along the top, a few tiny bubbles, NO cracks
+- a few small sparkles and 2-3 tiny snowflakes around it; light from the upper left
+- no background, no shadow on the ground, no text, no frame
+```
+
+### Prompt – Intro_Lock
+```
+Game illustration for a "new obstacle" popup in a cozy casual mobile puzzle game about untangling coloured ropes.
+Canvas 1536x1024, TRANSPARENT background (PNG with alpha). Keep everything inside the central band: the art must fit a
+1400 x 700 area centred on the canvas, with empty transparent margin all around.
+- on the left: a cute chunky cartoon padlock, glossy grass-green body (#5BBF4A) with a dark keyhole and a polished silver
+  shackle, slightly tilted; a short green rope passes behind it (the lock sits on the middle of the rope)
+- on the right: a matching chunky green cartoon key (round bow with a hole, two or three teeth), tilted up towards the lock,
+  with a soft motion swoosh and 3 small sparkles between key and lock, as if it is flying in to open it
+- soft 3D cartoon style, glossy, thick rounded edges, light from the upper left
+- no background, no shadow on the ground, no text, no frame
+```
+
+Mẹo: muốn hai ảnh cùng một kiểu thì gen ảnh băng trước, rồi gửi kèm nó khi gen ảnh khóa ("same style and lighting as the attached image"). Gửi ảnh về đây, tôi cắt về 1200 × 600 và đặt vào đúng chỗ.
