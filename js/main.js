@@ -373,7 +373,7 @@
   // rows stretch with the viewport: rowH = clamp((V - 694) / 3, 410, 530); 694 = GRID_Y (20 + 558 banner + 24) + 2*22 + 48
   const BANNER_Y = 20, BANNER_H = 1020 * 376 / 687, GRID_Y = Math.round(BANNER_Y + BANNER_H + 24), COINS_Y = GRID_Y - 4;
   function buildShopContent() {
-    if (!S.packBoxes) return;
+    if (!S.packBoxes || !ADF) return;   // the Ad-Free layout is still loading: a resize during boot must not build half a shop
     const V = parseFloat(S.view.style.height) || 1540, rowH = Math.max(410, Math.min(530, (V - GRID_Y - 124) / 3));
     const short = shopShort(), pick = short > 0 ? coverPack(short) : null, key = Math.round(rowH) + ':' + save.noAds + ':' + (pick ? pick.id : '');
     if (S.builtFor === key) return;
@@ -822,14 +822,15 @@
     rl[1].style.textShadow = '0 5px 0 rgba(20,90,10,.45)';
     rs.setAttribute('role', 'button');
     // leaving a board mid-attempt costs one life (once per attempt: a board that already took its life costs nothing more)
-    K.tap(rs, () => loseLifeBox({ title: 'Retry?', ok: 'Retry', onOk: () => {
+    // Daily: no confirm and no life cost - Restart / Quit act at once
+    K.tap(rs, () => cur && cur.kind === 'daily' ? restartCur() : loseLifeBox({ title: 'Retry?', ok: 'Retry', onOk: () => {
       payLife();
       if (save.lives > 0) restartCur(); else { const { idx, kind } = cur; goHome(); openLives(null, () => startLevel(idx, kind)); }
     } }));
     const qt = K.art(root, [141, 1008, 726, 186], 'set.coral', 'fshadow'); qt._r = 52; K.skin(qt, 'set.coral');
     const ql = tx(qt, [24, 0, 678, 170], 'Quit', 72, WHITE); ql.style.textShadow = '0 5px 0 rgba(120,20,15,.45)';
     qt.setAttribute('role', 'button');
-    K.tap(qt, () => loseLifeBox({ title: 'Quit?', ok: 'Quit', onOk: () => { payLife(); goHome(); } }));
+    K.tap(qt, () => cur && cur.kind === 'daily' ? goHome() : loseLifeBox({ title: 'Quit?', ok: 'Quit', onOk: () => { payLife(); goHome(); } }));
   }
   function payLife() { if (cur && !cur.lifeLost) { cur.lifeLost = true; loseLife(); } }
   // Retry? / Quit? -> (button) -> Are you sure? -> (button) -> do it. Both steps show the same card (broken heart, '-1',
