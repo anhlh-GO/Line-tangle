@@ -85,7 +85,7 @@
     if (save.lives >= MAX_LIVES) save.lifeAt = 0;
     if (changed) persist();
   }
-  function loseLife() { if (save.lives >= MAX_LIVES) save.lifeAt = Date.now(); save.lives = Math.max(0, save.lives - 1); persist(); }
+  function loseLife() { delete save.pendingLife; if (save.lives >= MAX_LIVES) save.lifeAt = Date.now(); save.lives = Math.max(0, save.lives - 1); persist(); }
   const fmtT = ms => { const t = Math.ceil(Math.max(0, ms) / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60;
     return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(sec).padStart(2, '0'); };
   const nextLifeMs = () => save.lives >= MAX_LIVES ? 0 : Math.max(0, REGEN_MS - (Date.now() - save.lifeAt));
@@ -216,7 +216,7 @@
   const gloss = K.el(H.cta, [0, 0, 580, 164], 'ctagloss'); gloss.style.pointerEvents = 'none';
   K.el(H.cta, [-9, -9, 598, 194], 'ctaring').style.pointerEvents = 'none';
   H.ctaT = tx(H.cta, [20, 4, 540, 156], 'Play', 96, WHITE);   // centred on the raised face (176 - 12 lower edge)
-  K.tap(H.cta, () => { tickLives(); if (save.lives <= 0) openLives(); else startLevel(save.idx); });
+  K.tap(H.cta, () => { tickLives(); if (save.lives <= 0) openLives(null, () => startLevel(save.idx)); else startLevel(save.idx); });
   H.cta._onLayout = () => layoutHome();
 
   // ---------- level node: one reusable component (face skin 'node.<state>' + separate live number label) ----------
@@ -764,6 +764,7 @@
     if (!cur || cur.ended) return;
     if (!unlocked(key)) { toast(`${BINFO[key].name} unlocks at level ${UNLOCK[key] + 1}`); return; }
     const stock = key === 'hint' ? save.hints : save.cuts;
+    if (key === 'hint' && Board.hintActive && !Board.cutMode) { Board.focusHint(); return; }   // hint on screen: bring it back into view, never a buy popup
     if (stock <= 0) return buyBooster(key);
     if (Board.frozen) return;
     if (key === 'hint') {
@@ -949,7 +950,7 @@
     hideTip('tut1'); hideTip('tut2');
   };
   Board.ev.onCut = () => { Board.cutMode = false; save.cuts = Math.max(0, save.cuts - 1); persist(); updateBoosters(); }; // stock drops only after a successful cut
-  Board.ev.onHeartsOut = () => setTimeout(() => openRevive(), 350);
+  Board.ev.onHeartsOut = () => { if (cur && !cur.lifeLost) { save.pendingLife = true; persist(); } setTimeout(() => openRevive(), 350); };   // a reload now still costs the life
   Board.ev.onWin = s => onWin(s);
 
   // ---------- 13 Level complete ----------
@@ -1018,7 +1019,7 @@
       const line = tx(card, [20, 214, 668, 64], '', 42, BROWN);
       line.innerHTML = `Continue with <b style="color:${NAVY}">${REVIVE_HEARTS} more hearts</b>`;
     }
-    const revive = () => { closeModal(); Sfx.play('Sound_Resurrection'); Board.refill(REVIVE_HEARTS); setHearts(REVIVE_HEARTS); };
+    const revive = () => { delete save.pendingLife; persist(); closeModal(); Sfx.play('Sound_Resurrection'); Board.refill(REVIVE_HEARTS); setHearts(REVIVE_HEARTS); };
     const playOn = (cx, skin, bottom, fn, dim) => {
       const f = K.faceAt(root, cx, 552, 340, 156, skin, 30); f.classList.add('fshadow'); if (dim) f.classList.add('dim');
       tx(f, [10, 16, 320, 50], 'Play on', 38, WHITE);
@@ -1072,6 +1073,7 @@
   }
 
   // ---------- boot ----------
+  if (save.pendingLife) loseLife();   // the last run ran out of hearts and the page was left / reloaded before reviving
   Board.init(document.getElementById('board'));
   Sfx.preload(['Sound_ClickTrue', 'Sound_Hit', 'Sound_ClickFalse', 'Sound_roll', 'Sound_Splash01', 'Sound_Splash02', 'Sound_Splash03', 'Sound_Splash04', 'Sound_ClickButton', 'Sound_GetCoin']);
   setInterval(() => { if (home.classList.contains('on') && !modalOpen()) updLifePill(); }, 1000);

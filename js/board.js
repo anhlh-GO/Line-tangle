@@ -24,7 +24,7 @@ const Board = (() => {
   let tapes = [], level = null, cam = { x: 0, y: 0, s: 50, fit: 50, minS: 10, maxS: 200 };
   let view = { x: 0, y: 0, w: 0, h: 0, pad: 0 }; // board viewport in screen px (set by the UI)
   let cutTarget = null; // line under the finger while choosing what to cut
-  let fx = [], time = 0, opening = 0, hearts = 3, maxHearts = 3, busyEnd = false;
+  let loadedAt = -1, fx = [], time = 0, opening = 0, hearts = 3, maxHearts = 3, busyEnd = false;
   let hint = null, tutorial = null, frozen = false, cutMode = false, lastCut = -1;
   const ev = {}; // callbacks: onTap, onHit, onRemoved, onWin, onHeartsOut, onProgress
   const ballCache = {};
@@ -79,7 +79,7 @@ const Board = (() => {
 
   // ---------- level ----------
   function load(L, opts = {}) {
-    level = L; tapes = []; fx = []; hint = null; frozen = false; busyEnd = false; cutMode = false;
+    level = L; tapes = []; fx = []; hint = null; frozen = false; busyEnd = false; cutMode = false; loadedAt = time;
     hearts = maxHearts = opts.hearts || 3;
     Object.assign(stats, { taps: 0, hits: 0, hintsUsed: 0, t0: performance.now() });
     for (const d of L.tapes) {
@@ -1094,7 +1094,7 @@ const Board = (() => {
     const rel = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture(e.pointerId); const p = rel(e); pts.set(e.pointerId, p);
-      if (pts.size === 1) { downAt = { p, cam: { x: cam.x, y: cam.y } }; moved = false; cutTarget = cutMode ? pickTape(p[0], p[1]) : null; }
+      if (pts.size === 1) { downAt = { p, cam: { x: cam.x, y: cam.y }, t: time }; moved = false; cutTarget = cutMode ? pickTape(p[0], p[1]) : null; }
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.s, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; moved = true; }
     });
     cv.addEventListener('pointermove', e => {
@@ -1113,7 +1113,7 @@ const Board = (() => {
       const p = rel(e); pts.delete(e.pointerId);
       if (pts.size < 2) pinch = null;
       if (pts.size === 0) {
-        if (!moved && downAt) {
+        if (!moved && downAt && downAt.t - loadedAt > 0.4) {   // a press that began right as the board loaded (2nd tap on Continue) is not a move
           if (cutMode) { const t = pickTape(p[0], p[1]); if (t && cut(t)) { cutMode = false; lastCut = time; } }
           else if (time - lastCut > 0.35) { const h = pick(p[0], p[1]); if (h) tap(h.t, h.dir); }   // a fast second tap after a cut does nothing
         }
