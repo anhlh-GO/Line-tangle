@@ -110,7 +110,27 @@
     if (kind === 'coin') coinValues.push(value);
     return { root, icon, value };
   }
-  function refreshCoins() { for (const v of coinValues) K.setText(v, String(save.coins)); }
+  function refreshCoins() { for (let i = coinValues.length - 1; i >= 0; i--) { const v = coinValues[i]; if (v._tmp && !v.isConnected) coinValues.splice(i, 1); else K.setText(v, String(save.coins)); } }
+  // popups show what the player holds: coins + lives at the top-left, above the scrim (read only, no plus)
+  const PILL_POP = { icon: [-52, -11, 110, 110], heartIcon: [-60, -11, 124, 110], value: [64, 12, 124, 64], plus: [188, 12, 64, 64], size: 42 };
+  function modalWallet(layer) {
+    const w = K.mk('u mwallet', layer.col);
+    // on Home the copies sit exactly over Home's own lives / coins pills; elsewhere coins top-left with lives right of it
+    const onHome = home.classList.contains('on') && !game.classList.contains('on') && !shop.classList.contains('on');
+    const r = K.rectOf('game.wallet'), L = onHome ? PILL_HOME : PILL_POP;
+    const c = pill(w, onHome ? K.rectOf('home.coins') : r, 'top', 'coin', L, () => { });
+    const l = pill(w, onHome ? K.rectOf('home.lives') : [r[0] + r[2] + 80, r[1], 304, r[3]], 'top', 'heart', L, () => { });
+    if (!onHome) l.value.style.width = '200px';   // the wider lives pill: timer centred in the room left of the heart
+    for (const p of [c, l]) { p.root.lastChild.remove(); p.root.style.pointerEvents = 'none'; }   // drop the plus: display only
+    c.value._tmp = true; K.setText(c.value, String(save.coins));
+    const n = tx(l.icon, onHome ? [0, -4, 140, 124] : [0, -4, 124, 110], '', onHome ? 54 : 48, WHITE); n.classList.add('hnum');
+    const upd = () => {
+      if (!layer.isConnected) return clearInterval(tm);
+      tickLives(); K.setText(n, String(save.lives)); K.setText(l.value, save.lives >= MAX_LIVES ? 'Full' : fmtT(nextLifeMs()));
+      K.setText(c.value, String(save.coins));
+    };
+    const tm = setInterval(upd, 500); upd();
+  }
   function flyCoins(n) {
     const target = shop.classList.contains('on') ? S.wallet.value : game.classList.contains('on') ? G.wallet.value : H.coins.value;
     const rr = UIroot.getBoundingClientRect(), s = UI.scale;
@@ -131,6 +151,7 @@
     layer.col = K.mk('col', layer);
     Object.assign(layer.style, { width: UI.refW + 'px', height: UI.refH + 'px' });
     Object.assign(layer.col.style, { left: UI.colX + 'px', width: '1080px', height: UI.refH + 'px' });
+    modalWallet(layer);
     const root = K.place(K.mk('u mroot', layer.col), [120, (1920 - H) / 2, 840, H], 'center');
     // ribbon sits low on the panel's top edge (about a third above it) and the X tucks into the top-right corner
     K.art(root, [12, 66, 816, H - 78], 'modal.body');
@@ -152,6 +173,7 @@
     layer.col = K.mk('col', layer);
     Object.assign(layer.style, { width: UI.refW + 'px', height: UI.refH + 'px' });
     Object.assign(layer.col.style, { left: UI.colX + 'px', width: '1080px', height: UI.refH + 'px' });
+    modalWallet(layer);
     const root = K.place(K.mk('u mroot', layer.col), [(1080 - W) / 2, (1920 - H) / 2, W, H], 'center');
     modalNow = { layer, root, onClose };
     return root;
