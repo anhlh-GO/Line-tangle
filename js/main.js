@@ -85,7 +85,7 @@
     if (save.lives >= MAX_LIVES) save.lifeAt = 0;
     if (changed) persist();
   }
-  function loseLife() { if (save.lives >= MAX_LIVES) save.lifeAt = Date.now(); save.lives = Math.max(0, save.lives - 1); persist(); }
+  function loseLife() { delete save.pendingLife; if (save.lives >= MAX_LIVES) save.lifeAt = Date.now(); save.lives = Math.max(0, save.lives - 1); persist(); }
   const fmtT = ms => { const t = Math.ceil(Math.max(0, ms) / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60;
     return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(sec).padStart(2, '0'); };
   const nextLifeMs = () => save.lives >= MAX_LIVES ? 0 : Math.max(0, REGEN_MS - (Date.now() - save.lifeAt));
@@ -110,7 +110,27 @@
     if (kind === 'coin') coinValues.push(value);
     return { root, icon, value };
   }
-  function refreshCoins() { for (const v of coinValues) K.setText(v, String(save.coins)); }
+  function refreshCoins() { for (let i = coinValues.length - 1; i >= 0; i--) { const v = coinValues[i]; if (v._tmp && !v.isConnected) coinValues.splice(i, 1); else K.setText(v, String(save.coins)); } }
+  // popups show what the player holds: coins + lives at the top-left, above the scrim (read only, no plus)
+  const PILL_POP = { icon: [-52, -11, 110, 110], heartIcon: [-60, -11, 124, 110], value: [64, 12, 124, 64], plus: [188, 12, 64, 64], size: 42 };
+  function modalWallet(layer) {
+    const w = K.mk('u mwallet', layer.col);
+    // on Home the copies sit exactly over Home's own lives / coins pills; elsewhere coins top-left with lives right of it
+    const onHome = home.classList.contains('on') && !game.classList.contains('on') && !shop.classList.contains('on');
+    const r = K.rectOf('game.wallet'), L = onHome ? PILL_HOME : PILL_POP;
+    const c = pill(w, onHome ? K.rectOf('home.coins') : r, 'top', 'coin', L, () => { });
+    const l = pill(w, onHome ? K.rectOf('home.lives') : [r[0] + r[2] + 80, r[1], 304, r[3]], 'top', 'heart', L, () => { });
+    if (!onHome) l.value.style.width = '200px';   // the wider lives pill: timer centred in the room left of the heart
+    for (const p of [c, l]) { p.root.lastChild.remove(); p.root.style.pointerEvents = 'none'; }   // drop the plus: display only
+    c.value._tmp = true; K.setText(c.value, String(save.coins));
+    const n = tx(l.icon, onHome ? [0, -4, 140, 124] : [0, -4, 124, 110], '', onHome ? 54 : 48, WHITE); n.classList.add('hnum');
+    const upd = () => {
+      if (!layer.isConnected) return clearInterval(tm);
+      tickLives(); K.setText(n, String(save.lives)); K.setText(l.value, save.lives >= MAX_LIVES ? 'Full' : fmtT(nextLifeMs()));
+      K.setText(c.value, String(save.coins));
+    };
+    const tm = setInterval(upd, 500); upd();
+  }
   function flyCoins(n) {
     const target = shop.classList.contains('on') ? S.wallet.value : game.classList.contains('on') ? G.wallet.value : H.coins.value;
     const rr = UIroot.getBoundingClientRect(), s = UI.scale;
@@ -131,6 +151,7 @@
     layer.col = K.mk('col', layer);
     Object.assign(layer.style, { width: UI.refW + 'px', height: UI.refH + 'px' });
     Object.assign(layer.col.style, { left: UI.colX + 'px', width: '1080px', height: UI.refH + 'px' });
+    modalWallet(layer);
     const root = K.place(K.mk('u mroot', layer.col), [120, (1920 - H) / 2, 840, H], 'center');
     // ribbon sits low on the panel's top edge (about a third above it) and the X tucks into the top-right corner
     K.art(root, [12, 66, 816, H - 78], 'modal.body');
@@ -152,6 +173,7 @@
     layer.col = K.mk('col', layer);
     Object.assign(layer.style, { width: UI.refW + 'px', height: UI.refH + 'px' });
     Object.assign(layer.col.style, { left: UI.colX + 'px', width: '1080px', height: UI.refH + 'px' });
+    modalWallet(layer);
     const root = K.place(K.mk('u mroot', layer.col), [(1080 - W) / 2, (1920 - H) / 2, W, H], 'center');
     modalNow = { layer, root, onClose };
     return root;
@@ -216,7 +238,7 @@
   const gloss = K.el(H.cta, [0, 0, 580, 164], 'ctagloss'); gloss.style.pointerEvents = 'none';
   K.el(H.cta, [-9, -9, 598, 194], 'ctaring').style.pointerEvents = 'none';
   H.ctaT = tx(H.cta, [20, 4, 540, 156], 'Play', 96, WHITE);   // centred on the raised face (176 - 12 lower edge)
-  K.tap(H.cta, () => { tickLives(); if (save.lives <= 0) openLives(); else startLevel(save.idx); });
+  K.tap(H.cta, () => { tickLives(); if (save.lives <= 0) openLives(null, () => startLevel(save.idx)); else startLevel(save.idx); });
   H.cta._onLayout = () => layoutHome();
 
   // ---------- level node: one reusable component (face skin 'node.<state>' + separate live number label) ----------
@@ -652,6 +674,8 @@
   const TIPS = {
     tut1: 'Tap a ball at either end: it travels\nalong its strand and leaves the board.',
     tut2: 'A ball in the way stops a strand.\nFree the outer strands first!',
+    ice: 'Frozen strands can\'t move. Every other strand\nyou clear cracks the ice - 3 cracks and it melts!',
+    lock: 'A locked strand opens with its key.\nClear the strand carrying the key first!',
     cut: 'Choose any strand to cut,\neven one hidden underneath.',
   };
   G.tipBar = K.place(K.mk('u tipbar', game.col), [80, 330, 920, 150], 'top');
@@ -764,6 +788,7 @@
     if (!cur || cur.ended) return;
     if (!unlocked(key)) { toast(`${BINFO[key].name} unlocks at level ${UNLOCK[key] + 1}`); return; }
     const stock = key === 'hint' ? save.hints : save.cuts;
+    if (key === 'hint' && Board.hintActive && !Board.cutMode) { Board.focusHint(); return; }   // hint on screen: bring it back into view, never a buy popup
     if (stock <= 0) return buyBooster(key);
     if (Board.frozen) return;
     if (key === 'hint') {
@@ -924,6 +949,9 @@
       else if (L.tut.type === 3) showPrompt('Pinch to zoom', NAVY, 2600);
       cur.tutType = L.tut.type;
     } else if (d) showPrompt(DIFF[d][0] + ' level!', DIFF[d][1], 1600);
+    // blocker introduction (level 11 ice, level 21 lock): the tip stays until the first ice melts / the first lock opens
+    cur.blkTip = L.blkIntro && !(save.tut && save.tut['blk_' + L.blkIntro]) ? L.blkIntro : null;
+    if (cur.blkTip) { const c = cur; setTimeout(() => { if (cur === c && c.blkTip) showTip(c.blkTip); }, d ? 1700 : 600); }
     // first visit of an unlock level: the popup opens once the board has drawn in
     const gift = kind === 'main' ? Object.keys(UNLOCK).find(k => UNLOCK[k] === idx && !unlocked(k)) : null;
     if (gift) { const c = cur; setTimeout(() => { if (cur === c && !c.ended && !modalOpen()) openUnlock(gift); }, 1000); }
@@ -949,7 +977,12 @@
     hideTip('tut1'); hideTip('tut2');
   };
   Board.ev.onCut = () => { Board.cutMode = false; save.cuts = Math.max(0, save.cuts - 1); persist(); updateBoosters(); }; // stock drops only after a successful cut
-  Board.ev.onHeartsOut = () => setTimeout(() => openRevive(), 350);
+  // blockers: a frozen / locked strand was tapped (no heart lost) - say why
+  Board.ev.onBlocked = (t, why) => toast(why === 'ice' ? `Frozen! Clear ${t.ice} more strand${t.ice > 1 ? 's' : ''} to melt it` : 'Locked! Clear the strand with the key first');
+  const blkLearned = kind => { if (!cur || cur.blkTip !== kind) return; save.tut = Object.assign({}, save.tut, { ['blk_' + kind]: true }); persist(); cur.blkTip = null; hideTip(kind); };
+  Board.ev.onIceGone = () => blkLearned('ice');
+  Board.ev.onUnlock = () => blkLearned('lock');
+  Board.ev.onHeartsOut = () => { if (cur && !cur.lifeLost) { save.pendingLife = true; persist(); } setTimeout(() => openRevive(), 350); };   // a reload now still costs the life
   Board.ev.onWin = s => onWin(s);
 
   // ---------- 13 Level complete ----------
@@ -1018,7 +1051,7 @@
       const line = tx(card, [20, 214, 668, 64], '', 42, BROWN);
       line.innerHTML = `Continue with <b style="color:${NAVY}">${REVIVE_HEARTS} more hearts</b>`;
     }
-    const revive = () => { closeModal(); Sfx.play('Sound_Resurrection'); Board.refill(REVIVE_HEARTS); setHearts(REVIVE_HEARTS); };
+    const revive = () => { delete save.pendingLife; persist(); closeModal(); Sfx.play('Sound_Resurrection'); Board.refill(REVIVE_HEARTS); setHearts(REVIVE_HEARTS); };
     const playOn = (cx, skin, bottom, fn, dim) => {
       const f = K.faceAt(root, cx, 552, 340, 156, skin, 30); f.classList.add('fshadow'); if (dim) f.classList.add('dim');
       tx(f, [10, 16, 320, 50], 'Play on', 38, WHITE);
@@ -1072,6 +1105,7 @@
   }
 
   // ---------- boot ----------
+  if (save.pendingLife) loseLife();   // the last run ran out of hearts and the page was left / reloaded before reviving
   Board.init(document.getElementById('board'));
   Sfx.preload(['Sound_ClickTrue', 'Sound_Hit', 'Sound_ClickFalse', 'Sound_roll', 'Sound_Splash01', 'Sound_Splash02', 'Sound_Splash03', 'Sound_Splash04', 'Sound_ClickButton', 'Sound_GetCoin']);
   setInterval(() => { if (home.classList.contains('on') && !modalOpen()) updLifePill(); }, 1000);

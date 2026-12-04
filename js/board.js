@@ -24,7 +24,7 @@ const Board = (() => {
   let tapes = [], level = null, cam = { x: 0, y: 0, s: 50, fit: 50, minS: 10, maxS: 200 };
   let view = { x: 0, y: 0, w: 0, h: 0, pad: 0 }; // board viewport in screen px (set by the UI)
   let cutTarget = null; // line under the finger while choosing what to cut
-  let fx = [], time = 0, opening = 0, hearts = 3, maxHearts = 3, busyEnd = false;
+  let loadedAt = -1, fx = [], time = 0, opening = 0, hearts = 3, maxHearts = 3, busyEnd = false;
   let hint = null, tutorial = null, frozen = false, cutMode = false, lastCut = -1;
   const ev = {}; // callbacks: onTap, onHit, onRemoved, onWin, onHeartsOut, onProgress
   const ballCache = {};
@@ -79,7 +79,7 @@ const Board = (() => {
 
   // ---------- level ----------
   function load(L, opts = {}) {
-    level = L; tapes = []; fx = []; hint = null; frozen = false; busyEnd = false; cutMode = false;
+    level = L; tapes = []; fx = []; hint = null; frozen = false; busyEnd = false; cutMode = false; loadedAt = time;
     hearts = maxHearts = opts.hearts || 3;
     Object.assign(stats, { taps: 0, hits: 0, hintsUsed: 0, t0: performance.now() });
     for (const d of L.tapes) {
@@ -89,11 +89,13 @@ const Board = (() => {
         id: d.id, color: d.color, pal, w: Math.max(d.w, 0.05), z: d.z || 0,
         rS: BALL_R * (d.ev || 1), rE: BALL_R * (d.eev || 1), speed: d.speed || 5, click: d.click || 0.35,
         enc: d.enc, state: 'idle', dir: 1, d: 0, v: 0, hitT: 0, flash: 0, shake: 0, shakeDir: [0, 0], appear: 0,
+        ice: d.ice || 0, iceMax: d.ice || 0, keyId: d.key || null,   // blockers (see BLOCKERS)
       }));
     }
     // draw order: farther (larger z) first, then authoring order
     tapes.forEach((t, i) => t.order = i);
     tapes.sort((a, b) => (b.z - a.z) || (a.order - b.order));
+    linkBlockers();
     opening = 0;
     tutorial = opts.tutorial === false ? null : (L.tut || null);
     fitCamera(true);
@@ -202,6 +204,7 @@ const Board = (() => {
   }
   function tap(t, dir) {
     if (frozen || hearts <= 0) return;
+    if (blocked(t)) return rejectBlocked(t);   // frozen / locked strand: shakes, costs no heart
     t.state = 'move'; t.dir = dir; t.d = 0; t.v = t.speed; t.t = 0;
     stats.taps++;
     if (hint && hint.t === t) hint = null;
@@ -216,7 +219,7 @@ const Board = (() => {
     stepIntro(dt); stepGlide(dt);
     const allCommitted = tapes.every(t => t.state === 'gone' || t.state === 'done' || (t.state === 'move' && t.clear));
     for (const t of tapes) {
-      if (t.flash > 0) t.flash -= dt; if (t.shake > 0) t.shake -= dt; if (t.tapGlow > 0) t.tapGlow -= dt;
+      if (t.flash > 0) t.flash -= dt; if (t.shake > 0) t.shake -= dt; if (t.tapGlow > 0) t.tapGlow -= dt; if (t.iceHit > 0) t.iceHit -= dt; if (t.blkBump > 0) t.blkBump -= dt;
       if (t.state === 'move') {
         t.t += dt;
         if (MATS[material].demo && (t.trail = (t.trail || 0) + dt) > 0.05) {   // fluff shed by the winding end
@@ -248,7 +251,7 @@ const Board = (() => {
         if (t.doneT > 0.25) t.state = 'gone';
       }
     }
-    for (let i = fx.length - 1; i >= 0; i--) { fx[i].t += dt; if (fx[i].t > fx[i].dur) fx.splice(i, 1); }
+    for (let i = fx.length - 1; i >= 0; i--) { fx[i].t += dt; if (fx[i].t > fx[i].dur) { const f = fx[i]; fx.splice(i, 1); if (f.onEnd) f.onEnd(); } }
     if (!busyEnd && tapes.length && tapes.every(t => t.state === 'gone')) {
       busyEnd = true; frozen = true;
       setTimeout(() => emit('onWin', summary()), 450);
@@ -421,7 +424,7 @@ const Board = (() => {
     for (const q of f.parts) {
       if (T > q.life) continue;
       const pr = T / q.life, a = 1 - pr, n = T * 60, dr = q.drag || 0.9, k = (1 - Math.pow(dr, n)) / (1 - dr) / 60;
-      const X = sx(f.x + (q.vx || 0) * k), Y = sy(f.y + (q.vy || 0) * k);
+      const X = sx(f.x + (q.ox || 0) + (q.vx || 0) * k), Y = sy(f.y + (q.oy || 0) + (q.vy || 0) * k - 0.5 * (q.g || 0) * T * T);
       g.save();
       if (q.kind === 'smoke') {   // soft cloud: grows, drifts up, fades
         const tt = T - (q.delay || 0);
@@ -435,6 +438,12 @@ const Board = (() => {
       } else if (q.kind === 'ring') {
         g.globalAlpha = a * 0.8; g.strokeStyle = css(q.c); g.lineWidth = (0.06 * a + 0.01) * S;
         g.beginPath(); g.arc(X, Y, (q.r + (q.r2 - q.r) * (1 - Math.pow(1 - pr, 3))) * S, 0, 7); g.stroke();
+      } else if (q.kind === 'shard') {   // ice chip: spins and falls under gravity, fades at the end
+        g.globalAlpha = Math.min(1, a * 1.6); g.translate(X, Y); g.rotate((q.rot || 0) + (q.vr || 0) * T);
+        const rr = q.r * S, si = BLK.img['Ice_Shard_0' + (1 + ((q.pick || 0) % 6))];
+        if (si) { g.drawImage(si, -rr * 1.5, -rr * 1.5, rr * 3, rr * 3); g.restore(); continue; }   // 208 px sprite, shard fills ~2/3 of it
+        g.beginPath(); for (let i = 0; i < q.sides; i++) { const an = i / q.sides * 6.283, k2 = i % 2 ? 0.55 : 1; g.lineTo(Math.cos(an) * rr * k2, Math.sin(an) * rr); }
+        g.closePath(); g.fillStyle = 'rgba(205,238,255,0.85)'; g.fill(); g.lineWidth = Math.max(1, 0.012 * S); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.stroke();
       } else if (q.kind === 'star') {
         g.globalAlpha = a; g.translate(X, Y); g.rotate((q.rot || 0) + (q.vr || 0) * T);
         g.beginPath(); for (let i = 0; i < 10; i++) { const rr = (i % 2 ? q.r * 0.45 : q.r) * S, an = (i * Math.PI) / 5; g.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
@@ -445,11 +454,211 @@ const Board = (() => {
       g.restore();
     }
   }
+  // =====================================================================================================================
+  // BLOCKERS
+  //  Ice  (tape.ice = 1..3): the strand is frozen and cannot move. Every OTHER strand cleared (normal win or Cut) cracks
+  //       it one stage; shards fall off. At 0 the strand is free. Art: assets/art/Blockers/Ice_Strip_N / Ice_Cap_N (N = 3..1,
+  //       stamped along the strand like the yarn tile, so any length melts evenly) and Ice_Shards; drawn in code until then.
+  //  Lock (tape.key = '<id of the locked tape>' on the KEY strand): a key sits on the middle of the key strand and a padlock
+  //       of the same colour (the key strand's colour) on the middle of the locked strand. Clearing the key strand flies the
+  //       key into the lock, the lock opens and the strand is free. Art: Blockers/Lock_Body (tinted), Lock_Shackle, Key (tinted).
+  //  A blocked strand that is tapped shakes (no heart lost) and the board emits onBlocked(t, 'ice' | 'lock').
+  // =====================================================================================================================
+  const BLK = { img: {} };
+  (function loadBlockerArt() {
+    for (const n of ['Ice_Strip_1', 'Ice_Strip_2', 'Ice_Strip_3', 'Ice_Cap_1', 'Ice_Cap_2', 'Ice_Cap_3', 'Lock_Body', 'Lock_Shackle', 'Key',
+      'Ice_Shard_01', 'Ice_Shard_02', 'Ice_Shard_03', 'Ice_Shard_04', 'Ice_Shard_05', 'Ice_Shard_06']) {
+      const im = new Image(); im.onload = () => { BLK.img[n] = im; }; im.src = 'assets/art/Blockers/' + n + '.png';
+    }
+  })();
+  const blocked = t => (t.ice > 0) || !!t.locked;
+  const lockedBy = t => t.lockKey || null;   // the key strand that owns this lock (kept after the key leaves, for the colour)
+  function linkBlockers() {
+    for (const t of tapes) { t.locked = false; t.keyFor = null; t.lockKey = null; }
+    for (const k of tapes) if (k.keyId) { const u = tapes.find(x => x.id === k.keyId && x !== k); if (u) { k.keyFor = u; u.locked = true; u.lockKey = k; } }
+  }
+  function rejectBlocked(t) {
+    t.shake = 0.3; t.shakeDir = [1, 0]; t.blkBump = 0.4;
+    Sfx.play('Sound_ClickFalse', { vol: 0.7 }); Sfx.vibrate(30);
+    emit('onBlocked', t, t.locked ? 'lock' : 'ice');
+  }
+  // a strand left the board: every other frozen strand cracks one stage; a key strand sends its key to its lock
+  function onCleared(t) {
+    for (const k of tapes) if (k.keyFor === t) k.keyFor = null;   // a locked strand that was Cut: its key has nothing left to open
+    for (const u of tapes) if (u !== t && u.state === 'idle' && u.ice > 0) {
+      u.ice--; u.iceHit = 0.35;
+      iceShards(u, u.ice ? 5 : 9);
+      Sfx.play(u.ice ? 'Sound_ClickButton' : 'Sound_star', { vol: u.ice ? 0.6 : 0.8 });
+      if (!u.ice) emit('onIceGone', u);
+    }
+    if (t.keyFor && t.keyFor.locked) {
+      const u = t.keyFor, a = at(t, t.L / 2), b = at(u, u.L / 2);
+      t.keyFor = null;
+      fx.push({ k: 'keyfly', x0: a[0], y0: a[1], x1: b[0], y1: b[1], col: hue(t), t: 0, dur: 0.7, onEnd: () => {
+        u.locked = false;
+        fx.push({ k: 'unlock', x: b[0], y: b[1], col: hue(t), t: 0, dur: 0.6 });
+        const parts = []; for (let i = 0; i < 6; i++) { const an = i / 6 * 6.283; parts.push({ kind: 'star', vx: Math.cos(an) * 2.2, vy: Math.sin(an) * 2.2 + 0.6, life: 0.6, r: 0.08, c: [255, 216, 77], drag: 0.88, rot: an, vr: 6 }); }
+        demoFx(b[0], b[1], parts, 0.7);
+        Sfx.play('Sound_Unlock'); emit('onUnlock', u);
+      } });
+    }
+  }
+  function iceShards(t, n) {
+    const parts = [], R = Math.random, a0 = at(t, t.L / 2);
+    for (let i = 0; i < n; i++) {
+      const p = at(t, t.L * (0.08 + 0.84 * R()));
+      parts.push({ kind: 'shard', ox: p[0] - a0[0], oy: p[1] - a0[1], vx: (R() - 0.5) * 1.6, vy: 0.6 + R() * 1.4, g: 7, drag: 0.97,
+        life: 0.7 + R() * 0.35, r: 0.05 + R() * 0.06, rot: R() * 6.28, vr: (R() - 0.5) * 12, sides: 3 + ((R() * 3) | 0), pick: (R() * 6) | 0 });
+    }
+    demoFx(a0[0], a0[1], parts, 1.1);
+  }
+  const ballPx = (t, r) => {   // visible end-ball radius on screen (matches drawBall)
+    const M = MATS[material], big = material === 'flat' ? r / BALL_R : Math.min(1.15, r / BALL_R);
+    return M.wd ? M.wd * M.rv * cam.s * big : 14 * big * D() * (M.bs || 1);
+  };
+  function stripSample(t) {
+    return p => { const a = at(t, p / cam.s), i = Math.min(a[2], t.P.length / 2 - 2);
+      let tx = t.P[2 * i + 2] - t.P[2 * i], ty = -(t.P[2 * i + 3] - t.P[2 * i + 1]); const l = Math.hypot(tx, ty) || 1;
+      return [sx(a[0]), sy(a[1]), tx / l, ty / l]; };
+  }
+  function stampStrip(img, W, sample, p0, p1) {   // a seamless 512 x 128 tile laid along the strand in short turned slices
+    const H = img.naturalHeight, Wt = img.naturalWidth, k = H / W, step = Math.max(1.5, W * 0.29);
+    let s = p0, p = sample(s);
+    while (p && s < p1 - 1e-3) {
+      const s2 = Math.min(p1, s + step), q = sample(s2); if (!q) break;
+      const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1e-3, ext = len * 1.35 + 0.5, u = ((s * k) % Wt + Wt) % Wt;
+      g.save(); g.translate(p[0], p[1]); g.rotate(Math.atan2(dy, dx));
+      g.drawImage(img, u, 0, Math.min(ext * k, Wt - u), H, 0, -W / 2, Math.min(ext, (Wt - u) / k), W);
+      if (ext * k > Wt - u) g.drawImage(img, 0, 0, ext * k - (Wt - u), H, (Wt - u) / k, -W / 2, ext - (Wt - u) / k, W);
+      g.restore(); s = s2; p = q;
+    }
+  }
+  // ice crust: thick at 3, thinner / clearer / more cracked at each stage; both end balls are encased too
+  function drawIce(t, SW, d) {
+    const max = t.iceMax || 3, m = t.ice / max, hit = t.iceHit > 0 ? t.iceHit / 0.35 : 0, W = SW + (8 + 16 * m) * d;
+    const strip = BLK.img['Ice_Strip_' + Math.min(3, t.ice)], cap = BLK.img['Ice_Cap_' + Math.min(3, t.ice)];
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+    if (strip) stampStrip(strip, SW * 1.55 + 4 * d, stripSample(t), 0, t.L * cam.s);   // fixed width for 3/2/1: the art gets thinner itself
+    else {
+      pathRange(t, 0, t.L);
+      g.lineWidth = W + 2.5 * d; g.strokeStyle = `rgba(120,185,230,${(0.3 + 0.25 * m).toFixed(3)})`; g.stroke();
+      g.lineWidth = W; g.strokeStyle = `rgba(190,232,255,${(0.32 + 0.28 * m).toFixed(3)})`; g.stroke();
+      g.lineWidth = W * 0.45; g.strokeStyle = `rgba(240,250,255,${(0.18 + 0.22 * m).toFixed(3)})`; g.stroke();
+      g.save(); g.translate(-W * 0.1, -W * 0.24); g.lineWidth = Math.max(1, W * 0.13); g.strokeStyle = `rgba(255,255,255,${(0.5 + 0.35 * m).toFixed(3)})`; g.stroke(); g.restore();
+      // cracks: more at every stage, fixed places per strand (seeded) so they do not jump around
+      const n = (max - t.ice) * 4 + 1;
+      g.lineCap = 'round';
+      for (let i = 0; i < n; i++) {
+        const f = ((Math.sin((t.order + 1) * 12.9898 + i * 78.233) * 43758.5453) % 1 + 1) % 1, s = t.L * (0.06 + 0.88 * f);
+        const a = at(t, s), b = at(t, Math.min(t.L, s + 0.02)), X = sx(a[0]), Y = sy(a[1]);
+        let tx = sx(b[0]) - X, ty = sy(b[1]) - Y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+        const nx = -ty, ny = tx, h = W * 0.5, j = W * 0.18 * (i % 2 ? 1 : -1);
+        g.beginPath(); g.moveTo(X + nx * h, Y + ny * h); g.lineTo(X + nx * h * 0.2 + tx * j, Y + ny * h * 0.2 + ty * j);
+        g.lineTo(X - nx * h * 0.3 - tx * j * 0.6, Y - ny * h * 0.3 - ty * j * 0.6); g.lineTo(X - nx * h, Y - ny * h);
+        g.lineWidth = Math.max(1, 1.6 * d); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.stroke();
+        g.lineWidth = Math.max(0.8, 0.8 * d); g.strokeStyle = 'rgba(90,150,200,0.6)'; g.stroke();
+      }
+    }
+    for (const [e, r] of [[startPos(t), t.rS], [endPos(t), t.rE]]) {   // ice chunk round each end ball
+      const R = ballPx(t, r) * (1.25 + 0.3 * m), X = sx(e[0]), Y = sy(e[1]);
+      if (cap) { const C = ballPx(t, r) * 1.3 * 2.327; g.drawImage(cap, X - C / 2, Y - C / 2, C, C); continue; }   // same scale for 3/2/1: stage 3 circle (440 of 512) = 1.3 x ball
+      const gr = g.createRadialGradient(X - R * 0.35, Y - R * 0.4, R * 0.1, X, Y, R);
+      gr.addColorStop(0, `rgba(255,255,255,${(0.55 + 0.3 * m).toFixed(3)})`); gr.addColorStop(0.55, `rgba(200,236,255,${(0.35 + 0.25 * m).toFixed(3)})`);
+      gr.addColorStop(1, `rgba(140,200,240,${(0.45 + 0.3 * m).toFixed(3)})`);
+      g.fillStyle = gr; g.beginPath(); g.arc(X, Y, R, 0, 7); g.fill();
+      g.lineWidth = Math.max(1, 1.5 * d); g.strokeStyle = 'rgba(255,255,255,0.9)'; g.stroke();
+      if (t.ice < max) { g.beginPath(); g.moveTo(X - R * 0.6, Y - R * 0.1); g.lineTo(X - R * 0.1, Y + R * 0.15); g.lineTo(X + R * 0.25, Y - R * 0.3); g.lineTo(X + R * 0.6, Y + R * 0.2); g.lineWidth = Math.max(1, 1.4 * d); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.stroke(); }
+    }
+    if (hit) { pathRange(t, 0, t.L); g.lineWidth = W + 6 * d; g.strokeStyle = `rgba(255,255,255,${(0.6 * hit).toFixed(3)})`; g.stroke(); }   // crack flash
+    g.restore();
+  }
+  // padlock (body tinted to the pair colour, metal shackle that lifts when it opens) and key, drawn in code until art arrives
+  const tinted = new Map();
+  function tintImg(img, rgb) {
+    const k = img.src + rgb.join(','); if (tinted.has(k)) return tinted.get(k);
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; const x = c.getContext('2d');
+    x.drawImage(img, 0, 0); x.globalCompositeOperation = 'multiply'; x.fillStyle = css(rgb); x.fillRect(0, 0, c.width, c.height);
+    x.globalCompositeOperation = 'destination-in'; x.drawImage(img, 0, 0); tinted.set(k, c); return c;
+  }
+  function drawLock(X, Y, S, col, lift = 0, rot = 0, alpha = 1, scale = 1) {   // S = body width in px
+    g.save(); g.globalAlpha *= alpha; g.translate(X, Y); g.rotate(rot); g.scale(scale, scale);
+    const body = BLK.img.Lock_Body, sh = BLK.img.Lock_Shackle;
+    if (body && sh) {
+      const D2 = S * 1.65, oy = -D2 * 22.5 / 512;   // body is 310 of 512 wide -> S; art spans y 61..496, so shift up to centre it
+      g.drawImage(sh, -D2 / 2, oy - D2 / 2 - lift * D2 * 0.16, D2, D2);   // silver, behind the body, only it lifts to open
+      g.drawImage(tintImg(body, col), -D2 / 2, oy - D2 / 2, D2, D2);
+    } else {
+      g.save(); g.translate(S * 0.15 * lift, -S * 0.3 * lift); g.rotate(-0.6 * lift);
+      g.beginPath(); g.arc(0, -S * 0.22, S * 0.3, Math.PI, 0); g.lineTo(S * 0.3, -S * 0.02); g.moveTo(-S * 0.3, -S * 0.02); g.lineTo(-S * 0.3, -S * 0.22);
+      g.lineCap = 'round'; g.lineWidth = S * 0.16; g.strokeStyle = '#6E7783'; g.stroke(); g.lineWidth = S * 0.1; g.strokeStyle = '#D6DCE4'; g.stroke(); g.restore();
+      const w = S, h = S * 0.78, r = S * 0.18;
+      g.beginPath(); g.roundRect ? g.roundRect(-w / 2, -h * 0.28, w, h, r) : g.rect(-w / 2, -h * 0.28, w, h);
+      const gr = g.createLinearGradient(0, -h * 0.28, 0, h * 0.72); gr.addColorStop(0, css(tint(col, 0.35))); gr.addColorStop(1, css(shade(col, 0.18)));
+      g.fillStyle = gr; g.fill(); g.lineWidth = S * 0.07; g.strokeStyle = css(shade(col, 0.45)); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(-w * 0.22, -h * 0.1, w * 0.16, h * 0.08, -0.3, 0, 7); g.fill();
+      g.fillStyle = 'rgba(40,28,30,0.85)'; g.beginPath(); g.arc(0, h * 0.14, S * 0.09, 0, 7); g.fill();
+      g.beginPath(); g.moveTo(-S * 0.05, h * 0.18); g.lineTo(S * 0.05, h * 0.18); g.lineTo(S * 0.035, h * 0.42); g.lineTo(-S * 0.035, h * 0.42); g.closePath(); g.fill();
+    }
+    g.restore();
+  }
+  function drawKey(X, Y, S, col, rot = 0, scale = 1) {   // S = key length in px
+    g.save(); g.translate(X, Y); g.rotate(rot); g.scale(scale, scale);
+    const img = BLK.img.Key;
+    if (img) { g.drawImage(tintImg(img, col), -S * 0.59, -S * 0.3, S * 1.18, S * 0.59); g.restore(); return; }
+    const ol = css(shade(col, 0.5)), fill = css(tint(col, 0.15)), lw = Math.max(1, S * 0.06);
+    g.lineJoin = 'round';
+    g.beginPath(); g.rect(-S * 0.1, -S * 0.065, S * 0.56, S * 0.13);
+    g.rect(S * 0.3, S * 0.06, S * 0.08, S * 0.13); g.rect(S * 0.16, S * 0.06, S * 0.07, S * 0.1);
+    g.fillStyle = fill; g.strokeStyle = ol; g.lineWidth = lw; g.stroke(); g.fill();
+    g.beginPath(); g.arc(-S * 0.27, 0, S * 0.21, 0, 7); g.arc(-S * 0.27, 0, S * 0.09, 0, 7, true); g.fill('evenodd'); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.ellipse(-S * 0.33, -S * 0.1, S * 0.07, S * 0.035, -0.6, 0, 7); g.fill();
+    g.restore();
+  }
+  const lockPx = t => Math.max(ballPx(t, BALL_R) * 3.2, 0.55 * cam.s);   // lock width / key length base: ~0.55 board units, never smaller than 3 balls
+  function drawBlockers(d) {
+    const M = MATS[material], SW = M.ww ? M.ww * cam.s : 12 * d * M.wf;
+    for (const t of tapes) if (t.state === 'idle' && t.ice > 0) drawIce(t, SW, d);
+    const bob = Math.sin(time * 3) * 2 * d;
+    for (const t of tapes) {
+      if (t.state === 'gone' || t.state === 'done') continue;
+      const S = lockPx(t);
+      if (t.locked) { const a = at(t, t.L / 2), w = t.blkBump > 0 ? Math.sin(t.blkBump * 40) * 0.25 * (t.blkBump / 0.4) : 0; drawLock(sx(a[0]), sy(a[1]), S, (lockedBy(t) ? hue(lockedBy(t)) : [150, 150, 150]), 0, w); }
+      if (t.keyFor) { const a = at(t, t.L / 2); drawKey(sx(a[0]), sy(a[1]) + bob, S * 1.25, hue(t), -0.35); }
+    }
+  }
+  function drawBlockerFx(f, d) {
+    const S = lockPx({});
+    if (f.k === 'keyfly') {
+      const p = Math.min(1, f.t / f.dur), e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const x = f.x0 + (f.x1 - f.x0) * e, y = f.y0 + (f.y1 - f.y0) * e + Math.sin(Math.PI * p) * 0.9;
+      drawKey(sx(x), sy(y), S * 1.25, f.col, -0.35 + e * 6.283, 1 + 0.35 * Math.sin(Math.PI * p));
+    } else if (f.k === 'unlock') {
+      const p = Math.min(1, f.t / f.dur);
+      drawLock(sx(f.x), sy(f.y), S, f.col, Math.min(1, p * 2.5), 0, 1 - Math.max(0, (p - 0.45) / 0.55), 1 + 0.25 * Math.sin(Math.min(1, p * 2) * Math.PI));
+    }
+  }
+  // dev / designer helpers: put blockers on the current board (picks keep the board solvable: the key strand is one that
+  // can leave right now; frozen strands need at least 3 other strands to be cleared first)
+  function addIce(n = 2, stages = 3) {
+    const idle = tapes.filter(t => t.state === 'idle' && !blocked(t));
+    const free = new Set((() => { const s = []; for (const t of idle) if (routeClear(t, 1) || routeClear(t, -1)) s.push(t); return s; })());
+    const pick = idle.filter(t => !free.has(t)).concat(idle.filter(t => free.has(t))).slice(0, Math.min(n, Math.max(0, idle.length - stages)));
+    for (const t of pick) { t.ice = t.iceMax = stages; t.iceHit = 0.35; }
+    return pick.map(t => t.id);
+  }
+  function addLock() {
+    const idle = tapes.filter(t => t.state === 'idle' && !blocked(t) && !t.keyFor);
+    const key = idle.find(t => routeClear(t, 1) || routeClear(t, -1)), lock = key && idle.filter(t => t !== key).sort((a, b) => b.L - a.L)[0];
+    if (!key || !lock) return null;
+    key.keyId = lock.id; key.keyFor = lock; lock.locked = true; lock.lockKey = key;
+    return [key.id, lock.id];
+  }
+  function clearBlockers() { for (const t of tapes) { t.ice = 0; t.locked = false; t.keyFor = null; t.keyId = null; } }
   function complete(t) {
     t.state = 'done'; t.doneT = 0; Sfx.roll(-1);
     if (tutorial && !tutorial.done && tutorial.type !== 3) { tutorial.done = true; emit('onTutorialDone'); }   // first successful move
     const p = t.dir > 0 ? endPos(t) : startPos(t);
-    burst(t, p, farR(t));
+    burst(t, p, farR(t)); onCleared(t);
     Sfx.play('Sound_Splash0' + (1 + ((Math.random() * 4) | 0)));
     const removed = tapes.filter(u => u.state === 'gone' || u.state === 'done').length;
     emit('onProgress', removed, tapes.length);
@@ -463,7 +672,7 @@ const Board = (() => {
   // hint: a tape+direction whose whole route is clear right now
   function findHint() {
     const cands = [];
-    for (const t of tapes) if (t.state === 'idle') for (const dir of [1, -1]) if (routeClear(t, dir)) cands.push({ t, dir });
+    for (const t of tapes) if (t.state === 'idle' && !blocked(t)) for (const dir of [1, -1]) if (routeClear(t, dir)) cands.push({ t, dir });
     if (!cands.length) return null;
     cands.sort((a, b) => a.t.L - b.t.L);
     return cands[0];
@@ -504,7 +713,7 @@ const Board = (() => {
   function tutorialTarget() { // the cued ball always has a clear path under the move rules (authored tape if it qualifies)
     if (!tutorial || tutorial.done || opening < 1) return null;
     if (tutorial.type === 3) return null;
-    const t = tapes.find(u => u.id === tutorial.tape && u.state === 'idle');
+    const t = tapes.find(u => u.id === tutorial.tape && u.state === 'idle' && !blocked(u));
     if (t) { if (routeClear(t, 1)) return { t, dir: 1, tut: true }; if (routeClear(t, -1)) return { t, dir: -1, tut: true }; }
     const h = findHint(); return h ? { t: h.t, dir: h.dir, tut: true } : null;
   }
@@ -529,7 +738,7 @@ const Board = (() => {
     t.state = 'done'; t.doneT = 0; t.dir = 1;
     for (const [p, r] of [[startPos(t), t.rS], [endPos(t), t.rE]])
       burst(t, p, r);
-    if (hint && hint.t === t) hint = null;
+    if (hint && hint.t === t) hint = null; onCleared(t);
     if (tutorial && tutorial.tape === t.id) tutorial.done = true;
     Sfx.play('Sound_Splash0' + (1 + ((Math.random() * 4) | 0))); Sfx.vibrate(20);
     const removed = tapes.filter(u => u.state === 'gone' || u.state === 'done').length;
@@ -1041,6 +1250,7 @@ const Board = (() => {
         drawBall(t, p[0], p[1], t.rS, { scale: ease }); drawBall(t, q[0], q[1], t.rE, { scale: ease });
       } else { const far = t.dir > 0 ? endPos(t) : startPos(t); drawBall(t, far[0], far[1], farR(t)); }
     }
+    drawBlockers(d);
     // moving balls on top
     for (const t of tapes) {
       if (t.state === 'move' || t.state === 'hit' || t.state === 'return') {
@@ -1056,6 +1266,7 @@ const Board = (() => {
         const k = f.t / f.dur, r = (20 + 60 * (1 - Math.pow(1 - k, 2))) * d;
         g.strokeStyle = `rgba(233,86,80,${(1 - k) * 0.85})`; g.lineWidth = 6 * d * (1 - k * 0.5);
         g.beginPath(); g.arc(sx(f.x), sy(f.y), r, 0, 7); g.stroke();
+      } else if (f.k === 'keyfly' || f.k === 'unlock') { drawBlockerFx(f, d);
       } else if (f.k === 'dfx') { drawDemoFx(f);
       } else if (f.k === 'pop') { drawPop(f, d);
       } else if (f.k === 'splash') {
@@ -1094,7 +1305,7 @@ const Board = (() => {
     const rel = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture(e.pointerId); const p = rel(e); pts.set(e.pointerId, p);
-      if (pts.size === 1) { downAt = { p, cam: { x: cam.x, y: cam.y } }; moved = false; cutTarget = cutMode ? pickTape(p[0], p[1]) : null; }
+      if (pts.size === 1) { downAt = { p, cam: { x: cam.x, y: cam.y }, t: time }; moved = false; cutTarget = cutMode ? pickTape(p[0], p[1]) : null; }
       if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.s, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; moved = true; }
     });
     cv.addEventListener('pointermove', e => {
@@ -1113,7 +1324,7 @@ const Board = (() => {
       const p = rel(e); pts.delete(e.pointerId);
       if (pts.size < 2) pinch = null;
       if (pts.size === 0) {
-        if (!moved && downAt) {
+        if (!moved && downAt && downAt.t - loadedAt > 0.4) {   // a press that began right as the board loaded (2nd tap on Continue) is not a move
           if (cutMode) { const t = pickTape(p[0], p[1]); if (t && cut(t)) { cutMode = false; lastCut = time; } }
           else if (time - lastCut > 0.35) { const h = pick(p[0], p[1]); if (h) tap(h.t, h.dir); }   // a fast second tap after a cut does nothing
         }
@@ -1168,6 +1379,7 @@ const Board = (() => {
     _pickTape: (px, py) => { const t = pickTape(px, py); return t && t.id; },
     _screenOf: (x, y) => [sx(x), sy(y)],
     _burst: (id) => { const t = tapes.find(u => u.id === id) || tapes[0]; if (t) burst(t, startPos(t), t.rS); },
+    addIce, addLock, clearBlockers, blockerState: () => tapes.filter(t => t.state !== 'gone').map(t => ({ id: t.id, ice: t.ice, locked: !!t.locked, key: t.keyFor ? t.keyFor.id : null, state: t.state })),
     _tap: (id, dir) => { const t = tapes.find(u => u.id === id); if (t && t.state === 'idle') tap(t, dir); },
     _routeClear: routeClear,
   };

@@ -17,6 +17,9 @@
   <h1 class="mp-h1">Line <em>Tangle</em></h1>
   <p class="mp-lede">Mỗi level là một hình vẽ bằng dây. Bấm bi ở đầu dây: dây chạy dọc đường của nó và rời bàn. Nếu đường chạy đụng bi của dây khác thì dây dội lại và mất một tim, nên phải gỡ từ ngoài vào.</p>
 
+  <h3>Blocker (thử trên bàn đang chơi)</h3>
+  <div class="mp-chips" id="mpBlk"><button class="mp-chip" data-b="ice">+ Băng 3 nấc (2 dây)</button><button class="mp-chip" data-b="lock">+ Khóa – chìa</button><button class="mp-chip" data-b="clear">Xóa blocker</button></div>
+  <p class="mp-note" id="mpBlkNote">Vào một level rồi bấm. Băng: mỗi dây khác gỡ xong thì nứt 1 nấc, 3 nấc thì tan. Khóa – chìa: gỡ dây có chìa thì chìa bay vào khóa, dây có khóa được mở. Level thiết kế sẵn: thêm "ice": 3 vào dây, hoặc "key": "&lt;id dây bị khóa&gt;" vào dây mang chìa.</p>
   <h3>Theme</h3><div class="mp-list" id="mpThemes" role="radiogroup" aria-label="Theme"></div>
   <h3>Background gameplay</h3><div class="mp-bgs" id="mpBgs" role="radiogroup" aria-label="Background gameplay"></div>
   <p class="mp-note">Nền chọn riêng, không đổi theo theme.</p>
@@ -116,6 +119,11 @@
   function drawThemes() { for (const it of themes) Board.previewMaterial(it.cv, it.key, 'purple1', true); syncThemes(); }
 
   // ---------------------------------------------------------------- progress bar style
+  for (const b of $('#mpBlk').children) b.onclick = () => {
+    const B = Board, k = b.dataset.b; if (!B.level) { $('#mpBlkNote').textContent = 'Vào một level trước rồi bấm.'; return; }
+    const r = k === 'ice' ? B.addIce(2, 3) : k === 'lock' ? B.addLock() : (B.clearBlockers(), 'ok');
+    $('#mpBlkNote').textContent = k === 'ice' ? `Đã đóng băng: ${(r || []).join(', ') || 'không còn dây phù hợp'}` : k === 'lock' ? (r ? `Chìa trên ${r[0]} mở khóa trên ${r[1]}` : 'Không tìm được cặp dây phù hợp') : 'Đã xóa blocker trên bàn.';
+  };
   const syncPbar = () => { for (const b of $('#mpPbar').children) on(b, LT() && LT().pbar === b.dataset.v); };
   for (const b of $('#mpPbar').children) b.onclick = () => { if (LT()) { LT().pbar = b.dataset.v; syncPbar(); } };
 

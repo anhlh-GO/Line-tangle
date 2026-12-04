@@ -1,0 +1,19 @@
+LINE TANGLE — BĂNG & KHÓA–CHÌA
+
+assets/art/Blockers/ chứa 16 PNG để đưa vào game. Sources/ chứa bản lớn để chỉnh lại hoặc xuất sang kích thước khác.
+
+BĂNG
+• Bắt đầu ở nấc 3. Mỗi khi gỡ xong một dây khác, chuyển đồng thời dải băng và băng ở hai đầu bi theo thứ tự 3 → 2 → 1 → gỡ bỏ băng.
+• Ice_Strip_3/2/1.png đều có canvas 512 × 128. Dùng cùng độ rộng hiển thị, lấy toàn bộ chiều cao 128 px và lặp UV theo chiều dọc đường dây. Khoảng trong suốt phía trên và dưới giúp băng tự mỏng dần khi đổi ảnh.
+• Ice_Cap_3/2/1.png đều có canvas 512 × 512, tâm ở (256, 256). Giữ nguyên pivot và scale giữa các nấc. Đường kính phần băng lần lượt là 440, 374 và 308 px. Vẽ băng trên bi có màu để màu bi hiện qua lớp băng.
+• Ice_Shard_01.png đến Ice_Shard_06.png là sáu mảnh đã tách, mỗi ảnh 208 × 208 với mảnh nằm giữa. Ice_Shards.png là bảng tổng 1536 × 1024. Nếu cắt bảng, dùng lưới 3 cột × 2 hàng, ô 512 × 512, giữ vùng 208 × 208 ở giữa từng ô.
+
+KHÓA VÀ CHÌA
+• Ghép Lock_Shackle.png phía sau Lock_Body.png. Hai lớp đều 512 × 512, cùng pivot giữa và vị trí. Ở trạng thái đóng, hai chân quai chồng khoảng 30 px vào thân khóa. Khi mở, nhấc riêng quai lên.
+• Chỉ nhuộm màu dây cho Lock_Body.png và Key.png. Quai giữ màu bạc.
+• Key.png có canvas 512 × 256. Vòng cầm ở bên trái, răng ở bên phải.
+
+XUẤT LẠI TỪ SOURCES
+• Dải băng: từ ảnh 1536 × 1024, lấy vùng x=0, y=320, rộng 1536 và cao 384. Thu nhỏ còn 512 × 128. Dùng đúng vùng này cho cả ba nấc.
+• Cục băng, thân khóa và quai khóa: thu toàn canvas 1024 × 1024 về 512 × 512 để giữ tâm và vị trí ghép.
+• Chìa: từ ảnh 1536 × 1024, lấy vùng x=0, y=128, rộng 1536 và cao 768 rồi thu về 512 × 256.
