@@ -264,8 +264,10 @@ Canvas 1536x1024, TRANSPARENT background (PNG with alpha). Keep everything insid
 - Hint không chỉ vào cặp xích khi một dây còn kẹt; khi gợi ý cặp xích thì cả 2 dây cùng sáng.
 - Cut 1 dây → xích đứt, dây còn lại thành dây thường.
 
-**Level giới thiệu** (`tools/newblockers.mjs`, có solver hiểu luật mới; `node tools/newblockers.mjs --check` để kiểm lại):
-- `v2/blk_arrow` (từ level67, 10 dây, 4 dây mũi tên), `v2/blk_bomb` (từ level61, 9 dây, bom 5 lượt – cần ít nhất 3 lượt mới rút được dây bom), `v2/blk_chain` (từ level16, 12 dây, 1 cặp xích: 1 dây trống sẵn, dây kia phải gỡ 1–2 dây trước).
-- Đang để **cuối bộ level (401–403)** thành 1 khối; dời lên vị trí mong muốn trong `data/config.json` → `order` (đề xuất: sau khối khóa – chìa, ví dụ L31 mũi tên, L41 bom, L51 xích).
+**Bộ level (`node tools/blockerize.mjs`, chạy ~30 giây, solver hiểu cả 5 blocker):**
+- Mỗi 10 level ra **1 blocker mới**: L11 Băng, L21 Khóa – chìa, L31 Mũi tên, L41 Bom, L51 Xích (level giới thiệu có popup + tip). **2 level ngay sau** chỉ có đúng blocker đó (12–13, 22–23, 32–33, 42–43, 52–53).
+- Từ L11 **mọi level đều có blocker**, trộn các loại đã mở; loại mới nhất xuất hiện nhiều hơn trong 10 level của nó. Normal 1–2 loại, Hard 2 loại, Super Hard 2–3 loại và nhiều hơn mỗi loại.
+- Level giới thiệu dùng bàn chọn tay (`PIN` trong tool): L11 level27, L21 new21, L31 level67, L41 level61, L51 level16.
+- Bom: số lượt = số lượt sớm nhất rút được dây bom + 3 (Normal) / 2 (Hard) / 1 (Super Hard); level giới thiệu +2.
 
 **Thử nhanh:** thanh dev (`?dev=1`) → mục "Blocker": "+ Mũi tên (2 dây)", "+ Bom 5 lượt", "+ Xích đôi" (luôn gắn lên dây gỡ được ngay nên không kẹt), và "Popup mũi tên / bom / xích".

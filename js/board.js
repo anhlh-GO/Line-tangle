@@ -899,8 +899,14 @@ const Board = (() => {
     const cands = [];
     for (const t of tapes) for (const dir of [1, -1]) if (canGo(t, dir)) cands.push({ t, dir });
     if (!cands.length) return null;
-    // a bomb strand that can leave now comes first (lowest count first), then the shortest strand
-    const bk = t => t.bombMax ? t.bomb : 1e9;
+    // a bomb strand that can leave now comes first (lowest count first), then a strand in a bomb strand's way (or its key),
+    // then the shortest strand - the same order the level builder's solver checks the bomb counts with
+    const help = new Set();
+    for (const b of tapes) if (b.bombMax && b.state === 'idle') {
+      if (b.locked && b.lockKey) help.add(b.lockKey);
+      for (const d of b.arrow ? [b.arrow] : [1, -1]) { const h = sweep(b, d, 0, b.L, obstacles(b, false)); if (h) help.add(h.u); }
+    }
+    const bk = t => t.bombMax ? t.bomb : help.has(t) ? 5e8 : 1e9;
     cands.sort((a, b) => (bk(a.t) - bk(b.t)) || (a.t.L - b.t.L));
     return cands[0];
   }
