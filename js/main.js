@@ -1044,8 +1044,8 @@
     : why === 'lock' ? 'Locked! Clear the strand with the key first'
     : why === 'arrow' ? (detail === 'wrong' ? 'One way only! Follow the arrows' : 'The way out is blocked - clear it first')
     : 'Chained! Both strands need a clear path');
-  // bomb went off: hearts drop like a hit (Board.BOMB = hearts lost / does the count restart - designer to confirm)
-  Board.ev.onBomb = (t, h) => { setHearts(h, true); toast('Boom! The bomb went off'); };
+  // bomb went off: the level is lost (Board.BOMB) - the Revive popup says why
+  Board.ev.onBomb = (t, h) => { setHearts(h, true); if (cur && h <= 0) cur.boom = true; toast('Boom! The bomb went off'); };
   Board.ev.onBlkLearn = kind => blkLearned(kind);
   const blkLearned = kind => { if (!cur || cur.blkTip !== kind) return; save.tut = Object.assign({}, save.tut, { ['blk_' + kind]: true }); persist(); cur.blkTip = null; hideTip(kind); };
   Board.ev.onIceGone = () => blkLearned('ice');
@@ -1107,7 +1107,7 @@
     if (!cur.reviveSeen) { cur.reviveSeen = true; Sfx.play('Sound_GameFail'); }
     const giveUp = () => { if (!cur.lifeLost) { cur.lifeLost = true; loseLife(); } openFail(); };   // X on "Are you sure?": the life goes, then Level Failed
     // same rhythm as Quit?/Retry?: card 20 below the ribbon, content centred in it, buttons 36 under it
-    const root = modal({ H: 780, title: sure ? 'Are you sure?' : 'Out of hearts', wide: true, onClose: sure ? giveUp : () => openRevive(true) });
+    const root = modal({ H: 780, title: sure ? 'Are you sure?' : cur.boom ? 'Boom!' : 'Out of hearts', wide: true, onClose: sure ? giveUp : () => openRevive(true) });
     const card = K.el(root, [66, 196, 708, 320], 'mcard');
     if (sure) {
       const costs = !cur.lifeLost;
@@ -1120,7 +1120,7 @@
       const line = tx(card, [20, 214, 668, 64], '', 42, BROWN);
       line.innerHTML = `Continue with <b style="color:${NAVY}">${REVIVE_HEARTS} more hearts</b>`;
     }
-    const revive = () => { delete save.pendingLife; persist(); closeModal(); Sfx.play('Sound_Resurrection'); Board.refill(REVIVE_HEARTS); setHearts(REVIVE_HEARTS); };
+    const revive = () => { cur.boom = false; delete save.pendingLife; persist(); closeModal(); Sfx.play('Sound_Resurrection'); Board.refill(REVIVE_HEARTS); setHearts(REVIVE_HEARTS); };
     const playOn = (cx, skin, bottom, fn, dim) => {
       const f = K.faceAt(root, cx, 552, 340, 156, skin, 30); f.classList.add('fshadow'); if (dim) f.classList.add('dim');
       tx(f, [10, 16, 320, 50], 'Play on', 38, WHITE);

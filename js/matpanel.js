@@ -125,7 +125,7 @@
     const r = k === 'ice' ? B.addIce(2, 3) : k === 'lock' ? B.addLock() : k === 'arrow' ? B.addArrow(2) : k === 'bomb' ? B.addBomb(5) : k === 'chain' ? B.addChain() : (B.clearBlockers(), 'ok');
     $('#mpBlkNote').textContent = k === 'ice' ? `Đã đóng băng: ${(r || []).join(', ') || 'không còn dây phù hợp'}` : k === 'lock' ? (r ? `Chìa trên ${r[0]} mở khóa trên ${r[1]}` : 'Không tìm được cặp dây phù hợp')
       : k === 'arrow' ? (r && r.length ? `Mũi tên trên: ${r.join(', ')}` : 'Không còn dây gỡ được ngay để gắn mũi tên')
-      : k === 'bomb' ? (r ? `Bom 5 lượt trên ${r} (mỗi lượt rút dây -1, về 0 mất ${B.BOMB.damage} tim)` : 'Không còn dây phù hợp')
+      : k === 'bomb' ? (r ? `Bom 5 lượt trên ${r} (mỗi lượt rút dây -1, về 0 là nổ, thua level)` : 'Không còn dây phù hợp')
       : k === 'chain' ? (r ? `Xích ${r[0]} với ${r[1]}` : 'Cần 2 dây gỡ được ngay') : 'Đã xóa blocker trên bàn.';
   };
   const syncPbar = () => { for (const b of $('#mpPbar').children) on(b, LT() && LT().pbar === b.dataset.v); };

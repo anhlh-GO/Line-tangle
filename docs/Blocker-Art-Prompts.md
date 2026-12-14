@@ -252,11 +252,11 @@ Canvas 1536x1024, TRANSPARENT background (PNG with alpha). Keep everything insid
 
 **Bom đếm lượt** – thêm `"bomb": N` vào dây.
 - Mỗi lượt bấm **rút dây thật** (bất kỳ dây nào) thì mọi quả bom còn trên bàn giảm 1. Bấm bị lắc (băng, khóa, mũi tên, xích) và Cut **không** tính lượt.
-- Còn ≤ 2 thì bom đỏ lên và nhấp nháy. Về 0 mà dây chưa rút → nổ: **mất 1 tim**, rồi đếm lại từ N.
+- Còn ≤ 2 thì bom đỏ lên và nhấp nháy. Về 0 mà dây chưa rút → nổ: **thua level luôn** (hết tim, popup "Boom!" thay cho "Out of hearts"). Chọn chơi tiếp thì được 3 tim và bom đếm lại từ N; bỏ thì mất 1 mạng như thua thường.
 - Rút được dây (hoặc Cut dây đó) → gỡ bom, có sao vàng.
 - Nếu đúng lượt về 0 chính dây bom đang chạy ra: rút xong thì gỡ bom; nếu dây đó va và bật lại thì nổ.
 - Hint ưu tiên dây bom gỡ được ngay (số nhỏ nhất trước).
-- **⚠ Thông số cần chốt** (trong `js/board.js`, `BOMB = { damage: 1, reset: true }`): nổ mất mấy tim (mặc định 1); sau khi nổ đếm lại từ N (`reset: true`, mặc định) hay bom mất luôn (`false`); Cut có nên tính 1 lượt không (hiện không tính).
+- Đã chốt (14/12/2026): bom nổ = thua level. Chỉnh trong `js/board.js`: `BOMB = { damage: Infinity, reset: true }` (`damage` = số tim mất, `reset` = đếm lại từ N sau khi chơi tiếp). Cut không tính lượt.
 
 **Dây xích đôi** – thêm `"chain": "<id dây kia>"` vào MỘT trong hai dây.
 - Xích vẽ giữa 2 điểm gần nhau nhất ở nửa giữa của 2 dây.

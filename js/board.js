@@ -498,7 +498,8 @@ const Board = (() => {
   //  Arrow (tape.arrow = 1 | -1): one-way strand, leaves only in that direction (1 = the start ball rolls to the end, as a
   //       tap on the start ball does). Tapping the other end, or the arrow's end while its route is blocked, shakes it.
   //  Bomb (tape.bomb = N): every launched move (any strand; shakes and Cut do not count) counts it down by 1. At 0 while the
-  //       strand is still on the board it goes off: BOMB.damage hearts, then the count starts over (BOMB.reset). Clearing
+  //       strand is still on the board it goes off and the level is lost (all hearts gone -> Revive / Level Failed;
+  //       after a revive the count starts over). Clearing
   //       the strand (or Cutting it) defuses it. A bomb strand that is moving when it hits 0 goes off if it bounces back.
   //  Chain (tape.chain = '<id of the partner>' on either strand): the pair leaves together - tapping either one launches
   //       both, but only when both routes are free (the partner takes its arrow way or whichever end is free); otherwise
@@ -534,8 +535,9 @@ const Board = (() => {
     if (t.state !== 'idle' || blocked(t) || (t.arrow && t.arrow !== dir) || !routeClear(t, dir)) return false;
     return !t.chain || !!chainDir(t.chain);
   }
-  // bomb tuning - the designer still has to sign these off (see docs/Blocker-Art-Prompts.md)
-  const BOMB = { damage: 1, reset: true };   // hearts lost when a bomb goes off; reset = the count starts over (false = the bomb is spent)
+  // bomb tuning (designer, 2026-12-14: a bomb that goes off loses the level). damage = hearts lost (Infinity = all of them);
+  // reset = the count starts over (needed after a revive; false = the bomb is spent)
+  const BOMB = { damage: Infinity, reset: true };
   function tickBombs() {   // every launched move (not a shake, not a Cut) counts one down on every bomb still on the board
     for (const u of tapes) if (u.bombMax && u.state !== 'gone' && u.state !== 'done') {
       u.bomb--; u.bombTick = 0.35;
