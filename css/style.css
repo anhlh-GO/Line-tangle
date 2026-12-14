@@ -249,3 +249,13 @@ html, body { margin: 0; height: 100%; background: #E6D6C4; overflow: hidden; tou
 /* progress fill: rounded reveal window + slowly sliding candy stripes (diagonal period 34 x sqrt2 = 48 px) */
 .clip { border-radius: 22px; }   /* fill covers the whole groove (no inset gap) */
 @keyframes pstripe { from { background-position: 0 0, 0 0; } to { background-position: 0 0, 48.08px 0; } }
+
+/* Hard / Super Hard (Henry feedback): map ribbon, HUD tag under LEVEL N, opening banner */
+.node .ntag { border-radius: 999px; box-shadow: 0 4px 0 rgba(0,0,0,.18), inset 0 0 0 4px rgba(255,255,255,.85); pointer-events: none; }
+.node .ntag.hard, .difftag.hard, .diffintro.hard { background: linear-gradient(#FF6A5C, #D9322A); }
+.node .ntag.superhard, .difftag.superhard, .diffintro.superhard { background: linear-gradient(#B57BFF, #7A2FD6); }
+.difftag { display: none; border-radius: 0 0 26px 26px; box-shadow: 0 5px 0 rgba(0,0,0,.16); pointer-events: none; }
+.difftag.on { display: block; animation: pop .3s cubic-bezier(.2, 1.4, .5, 1); }
+.diffintro { display: none; border-radius: 48px; box-shadow: 0 12px 0 rgba(0,0,0,.18), inset 0 0 0 8px rgba(255,255,255,.9); pointer-events: none; z-index: 5; }
+.diffintro.on { display: block; animation: diffin 1.9s ease both; }
+@keyframes diffin { 0% { opacity: 0; transform: scale(.6) rotate(-4deg); } 14% { opacity: 1; transform: scale(1.06) rotate(1deg); } 22% { transform: scale(1) rotate(0); } 82% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.9) translateY(-30px); } }

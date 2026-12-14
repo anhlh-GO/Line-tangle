@@ -19,7 +19,12 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
 
 const Board = (() => {
   const DEV = /[?&](dev|preview)=1\b/.test(location.search);   // developer preview (material comparison tool)
-  const BALL_R = 0.2, SWEEP = 0.2, SKIN = 0.1; // grazing contacts (<0.1 overlap) do not block: all 587 levels solvable (tools/solve.mjs)
+  const BALL_R = 0.2, SWEEP = 0.2, SKIN = 0.1;
+  // on-screen sizes in 1080-wide design px at the play scale (Henry feedback: thicker strands, bigger ends; was 12 / 14)
+  const STRAND_PX = 15, BALL_PX = 18;
+  // touch: a tap counts for an end ball within its drawn radius + TAP_SLACK px (never less than TAP_MIN px); finger jitter
+  // under TAP_MOVE px (touch) / 6 px (mouse) is still a tap, not a pan
+  const TAP_SLACK = 16, TAP_MIN = 30, TAP_MOVE = 14; // grazing contacts (<0.1 overlap) do not block: all 587 levels solvable (tools/solve.mjs)
   let cv, g, W = 0, H = 0, dpr = 1;
   let tapes = [], level = null, cam = { x: 0, y: 0, s: 50, fit: 50, minS: 10, maxS: 200 };
   let view = { x: 0, y: 0, w: 0, h: 0, pad: 0 }; // board viewport in screen px (set by the UI)
@@ -191,15 +196,19 @@ const Board = (() => {
   }
   function routeClear(t, dir) { return !sweep(t, dir, 0, t.L, obstacles(t, false)); }
 
+  // end ball under the finger (all distances in CSS px: a finger is the same size on every screen). Every end within reach
+  // (drawn radius + TAP_SLACK, at least TAP_MIN, or the authored click radius) is a candidate; the one whose drawn rim is
+  // nearest the finger wins, so a press inside a ball always takes that ball and the wider ring only catches presses that
+  // used to land on nothing. Two balls drawn over each other: the nearer centre wins.
   function pick(px, py) {
-    const x = wx(px), y = wy(py);
-    const minR = 26 / cam.s;
     let best = null, bd = 1e9;
     for (const t of tapes) {
       if (t.state !== 'idle') continue;
       for (const [dir, p, r] of [[1, startPos(t), t.rS], [-1, endPos(t), t.rE]]) {
-        const d = Math.hypot(p[0] - x, p[1] - y), lim = Math.max(t.click * r / BALL_R, minR);
-        if (d < lim && d < bd) { bd = d; best = { t, dir }; }
+        const d = Math.hypot(sx(p[0]) - px, sy(p[1]) - py), R = ballPx(t, r);
+        if (d > Math.max(R + TAP_SLACK, TAP_MIN, t.click * r / BALL_R * cam.s)) continue;
+        const score = Math.max(0, d - R);
+        if (score < bd - 1e-6 || (Math.abs(score - bd) <= 1e-6 && d < best.d)) { bd = score; best = { t, dir, d }; }
       }
     }
     return best;
@@ -218,7 +227,7 @@ const Board = (() => {
   function update(dt) {
     time += dt;
     if (opening < 1) opening = Math.min(1, opening + dt / 0.9);
-    stepIntro(dt); stepGlide(dt);
+    stepIntro(dt); stepGlide(dt); stepFling(dt);
     const allCommitted = tapes.every(t => t.state === 'gone' || t.state === 'done' || (t.state === 'move' && t.clear));
     for (const t of tapes) {
       if (t.flash > 0) t.flash -= dt; if (t.shake > 0) t.shake -= dt; if (t.tapGlow > 0) t.tapGlow -= dt; if (t.iceHit > 0) t.iceHit -= dt; if (t.blkBump > 0) t.blkBump -= dt;
@@ -516,7 +525,7 @@ const Board = (() => {
   }
   const ballPx = (t, r) => {   // visible end-ball radius on screen (matches drawBall)
     const M = MATS[material], big = material === 'flat' ? r / BALL_R : Math.min(1.15, r / BALL_R);
-    return M.wd ? M.wd * M.rv * cam.s * big : 14 * big * D() * (M.bs || 1);
+    return M.wd ? M.wd * M.rv * cam.s * big : BALL_PX * big * D() * (M.bs || 1);
   };
   function stripSample(t) {
     return p => { const a = at(t, p / cam.s), i = Math.min(a[2], t.P.length / 2 - 2);
@@ -621,7 +630,7 @@ const Board = (() => {
   }
   const lockPx = t => Math.max(ballPx(t, BALL_R) * 3.2, 0.55 * cam.s, 64 * D());   // never tiny, even on a zoomed-out board   // lock width / key length base: ~0.55 board units, never smaller than 3 balls
   function drawBlockers(d) {
-    const M = MATS[material], SW = M.ww ? M.ww * cam.s : 12 * d * M.wf;
+    const M = MATS[material], SW = M.ww ? M.ww * cam.s : STRAND_PX * d * M.wf;
     for (const t of tapes) if (t.state === 'idle' && t.ice > 0) drawIce(t, SW, d);
     const bob = Math.sin(time * 3) * 2 * d;
     for (const t of tapes) {
@@ -707,6 +716,28 @@ const Board = (() => {
     cam.glide = { x0: cam.x, y0: cam.y, s0: cam.s, x1: cx, y1: cy, s1, t: 0 };
     return true;
   }
+  // pan inertia: a flick keeps the board sliding and eases out (friction ~ 0.12 s time constant)
+  function stepFling(dt) {
+    const F = cam.fling; if (!F) return;
+    cam.x -= F.vx * dt / cam.s; cam.y += F.vy * dt / cam.s; clampCam();
+    const k = Math.exp(-dt / 0.12); F.vx *= k; F.vy *= k;
+    if (Math.hypot(F.vx, F.vy) < 20) cam.fling = null;
+  }
+  // double tap on the board (not on a ball): zoom in around the finger, or back out to the resting whole-board view
+  function toggleZoom(px, py) {
+    const base = cam.base || cam.minS;
+    cam.intro = null; cam.fling = null;
+    if (cam.s > base * 1.2) {
+      const [x0, y0, x1, y1] = bounds();
+      cam.glide = { x0: cam.x, y0: cam.y, s0: cam.s, x1: (x0 + x1) / 2, y1: (y0 + y1) / 2, s1: base, t: 0 };
+      cam.user = false;
+    } else {
+      const s1 = Math.min(cam.maxS, Math.max(cam.s * 2.2, (cam.ref || cam.s) * 1.8)), x = wx(px), y = wy(py);
+      cam.glide = { x0: cam.x, y0: cam.y, s0: cam.s, x1: x - (px - vcx()) / s1, y1: y + (py - vcy()) / s1, s1, t: 0 };
+      cam.user = true;
+    }
+    Sfx.play('Sound_ClickButton', { vol: 0.35 });
+  }
   function stepGlide(dt) {
     const G = cam.glide; if (!G) return;
     G.t = Math.min(1, G.t + dt / 0.45);
@@ -727,7 +758,7 @@ const Board = (() => {
   // ---------- Cut booster: remove one tape outright ----------
   function pickTape(px, py) { // idle tape (line or ball) under the finger; where ropes overlap, the one drawn on top wins
     const x = wx(px), y = wy(py), lim = Math.max(0.3, 30 / cam.s);
-    const tight = Math.max(0.12, 1.4 * 6 * (window.UI && UI.scale ? UI.scale : 0.4) / (cam.ref || cam.s) * MATS[material].wf); // ~ visible half width
+    const tight = Math.max(0.12, 1.4 * STRAND_PX / 2 * (window.UI && UI.scale ? UI.scale : 0.4) / (cam.ref || cam.s) * MATS[material].wf); // ~ visible half width
     let best = null, bd = lim, top = null, topI = -1;
     tapes.forEach((t, i) => {
       if (t.state !== 'idle') return;
@@ -1153,13 +1184,13 @@ const Board = (() => {
 
   // ---------- render: Cartoon 2D ----------
   // Sizes are design px of the 1080-wide UI (UI.scale converts to screen px) and grow with zoom (z):
-  // stroke 12 total with a 2-unit darker outline each side, endpoint diameter 28 (small) / ~54 (large, from level data).
+  // stroke STRAND_PX total with a 2-unit darker outline each side, endpoint diameter 2 x BALL_PX (small, larger from level data).
   const D = () => (window.UI && UI.scale ? UI.scale : 0.4) * (cam.s / (cam.ref || cam.s));
   // in the dev preview both materials use the same colour set (the wool tints), so the comparison shows the material only
   const hue = t => (DEV && YARN_TINT.get(t.pal)) || t.pal.ball, edge = t => mix(hue(t), t.pal.dark, 0.75);
   function drawBall(t, x, y, r, extra = {}) {
     const M = MATS[material], big = material === 'flat' ? r / BALL_R : Math.min(1.15, r / BALL_R);   // textured ends: oversized ends capped
-    let X = sx(x), Y = sy(y), R = M.wd ? M.wd / 2 * cam.s * big : 14 * big * D();
+    let X = sx(x), Y = sy(y), R = M.wd ? M.wd / 2 * cam.s * big : BALL_PX * big * D();
     if (t.shake > 0) { const k = Math.sin(t.shake * 60) * 3 * (t.shake / 0.3); X += t.shakeDir[0] * k; Y -= t.shakeDir[1] * k; }
     R *= (extra.scale ?? 1) * (M.bs || 1);
     if (R < 0.5) return;
@@ -1202,7 +1233,7 @@ const Board = (() => {
   function drawBoard() {
     g.lineCap = 'round'; g.lineJoin = 'round';
     const op = opening, ease = 1 - Math.pow(1 - op, 3), d = D();
-    const LW = 12 * d, OL = 2 * d, M = MATS[material];
+    const LW = STRAND_PX * d, OL = 2 * d, M = MATS[material];
     const SW = M.ww ? M.ww * cam.s : LW * M.wf;   // on-screen strand width: board units for demo themes, UI units otherwise
     const ht = cutMode ? null : (hint || tutorialTarget());
     // lines in level order; each strand = outline pass + fill pass so crossings stay traceable.
@@ -1246,7 +1277,7 @@ const Board = (() => {
       if (t.state === 'idle') {
         const p = startPos(t), q = endPos(t);
         if (hinted === t) for (const [e, r] of [[p, t.rS], [q, t.rE]]) {   // both end balls get the same breathing golden glow
-          const k = 0.5 + 0.5 * Math.sin(time * 5), big = material === 'flat' ? r / BALL_R : Math.min(1.15, r / BALL_R), R0 = (M.wd ? M.wd * M.rv * cam.s : 14 * d * (M.bs || 1)) * big, X = sx(e[0]), Y = sy(e[1]);
+          const k = 0.5 + 0.5 * Math.sin(time * 5), big = material === 'flat' ? r / BALL_R : Math.min(1.15, r / BALL_R), R0 = (M.wd ? M.wd * M.rv * cam.s : BALL_PX * d * (M.bs || 1)) * big, X = sx(e[0]), Y = sy(e[1]);
           g.save(); g.shadowColor = `rgba(255,190,40,${(0.75 + 0.25 * k).toFixed(3)})`; g.shadowBlur = (16 + 14 * k) * d * dpr * 2;
           g.fillStyle = 'rgba(255,205,60,0.9)'; g.beginPath(); g.arc(X, Y, R0 + (9 + 3 * k) * d, 0, 7); g.fill();
           g.shadowBlur = 0; g.fillStyle = 'rgba(255,253,240,1)'; g.beginPath(); g.arc(X, Y, R0 + 5 * d, 0, 7); g.fill();
@@ -1276,7 +1307,7 @@ const Board = (() => {
       } else if (f.k === 'pop') { drawPop(f, d);
       } else if (f.k === 'splash') {
         const t = f.t, rev = Math.min(1, t / 0.22), dis = Math.max(0, (t - 0.3) / 0.55);
-        const S = 14 * (f.r / BALL_R) * d * 6 * (0.6 + 0.4 * rev);
+        const S = BALL_PX * (f.r / BALL_R) * d * 6 * (0.6 + 0.4 * rev);
         if (f.img.complete) {
           g.save(); g.translate(sx(f.x), sy(f.y)); g.rotate(f.rot);
           g.globalAlpha = (1 - dis) * 0.95;
@@ -1315,41 +1346,79 @@ const Board = (() => {
     handEl.style.transform = `translate(${x}px,${y}px) scale(${b})`;
   }
 
-  // ---------- input: tap, drag-pan, pinch / wheel zoom ----------
+  // ---------- input: tap, drag-pan, pinch / wheel zoom, double-tap zoom ----------
+  // pinch: the board point under the two-finger midpoint stays under it (zoom and pan in one gesture); lifting one
+  // finger hands over to a one-finger pan from where that finger is (no jump); a released pinch below the resting scale
+  // glides back; a flicked pan keeps sliding briefly.
   function bindInput() {
-    const pts = new Map(); let downAt = null, moved = false, pinch = null;
+    const pts = new Map(); let downAt = null, moved = false, pinch = null, lastEmpty = null, trail = [];
     const rel = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const startPinch = () => {
+      const [a, b] = [...pts.values()], c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      pinch = { d: Math.max(10, Math.hypot(a[0] - b[0], a[1] - b[1])), s: cam.s, wx: wx(c[0]), wy: wy(c[1]) };
+      cam.intro = null; cam.glide = null; cam.fling = null; cam.user = true;
+    };
+    const anchor = (p, keepMoved) => { downAt = { p, cam: { x: cam.x, y: cam.y }, t: time, panning: keepMoved }; trail = [[p[0], p[1], performance.now()]]; };
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture(e.pointerId); const p = rel(e); pts.set(e.pointerId, p);
-      if (pts.size === 1) { downAt = { p, cam: { x: cam.x, y: cam.y }, t: time }; moved = false; cutTarget = cutMode ? pickTape(p[0], p[1]) : null; }
-      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: cam.s, c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; moved = true; }
+      cam.fling = null;
+      if (pts.size === 1) { anchor(p, false); downAt.touch = e.pointerType !== 'mouse'; moved = false; cutTarget = cutMode ? pickTape(p[0], p[1]) : null; }
+      if (pts.size === 2) { startPinch(); moved = true; }
     });
     cv.addEventListener('pointermove', e => {
       if (!pts.has(e.pointerId)) return; const p = rel(e); pts.set(e.pointerId, p);
       if (pts.size >= 2 && pinch) {
-        const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        zoomAt(pinch.c[0], pinch.c[1], pinch.s * d / pinch.d);
+        const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        let s = pinch.s * d / pinch.d;
+        // soft limits: past min / max the pinch gives way slowly (rubber band); a release below the rest scale glides back
+        if (s < cam.minS) s = cam.minS * Math.pow(s / cam.minS, 0.35);
+        if (s > cam.maxS) s = cam.maxS * Math.pow(s / cam.maxS, 0.25);
+        cam.s = s; cam.x = pinch.wx - (c[0] - vcx()) / s; cam.y = pinch.wy + (c[1] - vcy()) / s; clampCam();
       } else if (downAt && pts.size === 1) {
         const dx = p[0] - downAt.p[0], dy = p[1] - downAt.p[1];
-        if (Math.hypot(dx, dy) > 8) moved = true;
-        if (moved && cam.s > cam.fit * 1.02) { cam.intro = null; cam.glide = null; cam.user = true; cam.x = downAt.cam.x - dx / cam.s; cam.y = downAt.cam.y + dy / cam.s; clampCam(); }
+        if (!downAt.panning && Math.hypot(dx, dy) > (downAt.touch === false ? 6 : TAP_MOVE)) {   // start panning from here: no jump
+          moved = true; anchor(p, true); return;
+        }
+        if (downAt.panning && cam.s > cam.fit * 1.02) {
+          cam.intro = null; cam.glide = null; cam.user = true;
+          cam.x = downAt.cam.x - dx / cam.s; cam.y = downAt.cam.y + dy / cam.s; clampCam();
+          const now = performance.now(); trail.push([p[0], p[1], now]); while (trail.length > 2 && now - trail[0][2] > 90) trail.shift();
+        }
       }
     });
     const up = e => {
       if (!pts.has(e.pointerId)) return;
       const p = rel(e); pts.delete(e.pointerId);
+      if (pts.size === 1 && pinch) { pinch = null; anchor([...pts.values()][0], true); return; }   // pinch -> one-finger pan
       if (pts.size < 2) pinch = null;
       if (pts.size === 0) {
         if (!moved && downAt && downAt.t - loadedAt > 0.4) {   // a press that began right as the board loaded (2nd tap on Continue) is not a move
           if (cutMode) { const t = pickTape(p[0], p[1]); if (t && cut(t)) { cutMode = false; lastCut = time; } }
-          else if (time - lastCut > 0.35) { const h = pick(p[0], p[1]); if (h) tap(h.t, h.dir); }   // a fast second tap after a cut does nothing
+          else if (time - lastCut > 0.35) {   // a fast second tap after a cut does nothing
+            const h = pick(p[0], p[1]);
+            if (h) { tap(h.t, h.dir); lastEmpty = null; }
+            else if (lastEmpty && time - lastEmpty.t < 0.32 && Math.hypot(p[0] - lastEmpty.p[0], p[1] - lastEmpty.p[1]) < 40) { toggleZoom(p[0], p[1]); lastEmpty = null; }
+            else lastEmpty = { t: time, p };
+          }
+        } else if (downAt && downAt.panning && trail.length > 1 && cam.s >= (cam.base || 0)) {   // flick
+          const a = trail[0], b = trail[trail.length - 1], dt = (b[2] - a[2]) / 1000;
+          if (dt > 0.01 && performance.now() - b[2] < 60) {
+            const vx = (b[0] - a[0]) / dt, vy = (b[1] - a[1]) / dt, v = Math.hypot(vx, vy), cap = 2600;
+            if (v > 250) cam.fling = { vx: vx * Math.min(1, cap / v), vy: vy * Math.min(1, cap / v) };
+          }
         }
-        downAt = null; cutTarget = null;
-        if (cam.s < cam.base) { cam.s = cam.base; clampCam(); }
+        downAt = null; cutTarget = null; trail = [];
+        if (cam.s < (cam.base || cam.minS) * 0.999 || cam.s > cam.maxS) {   // released past a limit: glide back in range
+          const s1 = Math.max(cam.base || cam.minS, Math.min(cam.maxS, cam.s)), [x0, y0, x1, y1] = bounds();
+          const back = s1 === (cam.base || cam.minS);
+          cam.fling = null;
+          cam.glide = { x0: cam.x, y0: cam.y, s0: cam.s, x1: back ? (x0 + x1) / 2 : cam.x, y1: back ? (y0 + y1) / 2 : cam.y, s1, t: 0 };
+        }
       }
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('wheel', e => { e.preventDefault(); const p = rel(e); zoomAt(p[0], p[1], cam.s * Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+    cv.addEventListener('dblclick', e => e.preventDefault());
   }
   function zoomAt(px, py, s) {   // pinch / wheel: the player takes over the camera (cancels the opening zoom)
     cam.intro = null; cam.glide = null; cam.user = true;
@@ -1394,6 +1463,8 @@ const Board = (() => {
     // test helpers
     _setHearts: n => { hearts = n; },
     _pickTape: (px, py) => { const t = pickTape(px, py); return t && t.id; },
+    _pick: (px, py) => { const h = pick(px, py); return h && [h.t.id, h.dir]; },
+    _ballPx: id => { const t = tapes.find(u => u.id === id); return t && ballPx(t, t.rS); },
     _screenOf: (x, y) => [sx(x), sy(y)],
     _burst: (id) => { const t = tapes.find(u => u.id === id) || tapes[0]; if (t) burst(t, startPos(t), t.rS); },
     addIce, addLock, clearBlockers, blockerState: () => tapes.filter(t => t.state !== 'gone').map(t => ({ id: t.id, ice: t.ice, locked: !!t.locked, key: t.keyFor ? t.keyFor.id : null, state: t.state })),

@@ -66,14 +66,14 @@
   const shake = e => { e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); };
 
   // ---------- levels ----------
-  const DIFF = [null, ['Hard', '#E2433B'], ['Super Hard', '#8A2BE2'], ['Nightmare', '#5A2BD6']];
+  const DIFF = [null, ['Hard', '#E2433B'], ['Super Hard', '#8A2BE2']];   // 1 in 5 levels Hard, 1 in 10 Super Hard (data/config.json diff)
   const order = CFG.order;
   function levelName(i) {
     if (i < order.length) return order[i];
     const ls = CFG.loopStart - 1, span = order.length - ls;
     return order[ls + ((i - order.length) % span)];
   }
-  const diffOf = name => CFG.diff[name] || 0;
+  const diffOf = name => Math.min(2, CFG.diff[name] || 0);   // old data may still say 3 (Nightmare): shown as Super Hard
   const dailyId = (CFG.daily.find(d => d[0] === today) || CFG.daily[(new Date().getDate() + new Date().getMonth() * 31) % CFG.daily.length])[1];
 
   // ---------- lives (Home resource; distinct from the 3 run hearts) ----------
@@ -253,8 +253,8 @@
     return (digitM = { cap: (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) / 100, asc: m.actualBoundingBoxAscent / 100,
       fA: (m4.fontBoundingBoxAscent ?? 95) / 100, fD: (m4.fontBoundingBoxDescent ?? 35) / 100 });
   }
-  function levelNode(parent, state, num, cx, cy) {
-    const d = Math.round(NODE_D * (state === 'current' ? NODE_CUR : 1)), key = 'node.' + state, S = K.M.skins[key];
+  function levelNode(parent, state, num, cx, cy, diff = 0) {   // diff: 1 Hard (red), 2 Super Hard (purple); finished levels stay blue
+    const d = Math.round(NODE_D * (state === 'current' ? NODE_CUR : 1)), key = state !== 'done' && diff ? (diff > 1 ? 'node.superhard' : 'node.hard') : 'node.' + state, S = K.M.skins[key];
     const n = K.el(parent, [cx - d / 2, cy - d / 2, d, d], 'node nshadow ' + state);
     K.skin(n, key); n._R = d / 2;
     // gloss sweep like the Play button, every 5 s; nodes go one after another from the bottom up
@@ -265,6 +265,11 @@
     const top = faceCy - L / 2;                               // K.text centres the digits themselves on the box centre
     const t = K.text(n, [0, top, d, L], String(num), size, WHITE, 'nnum');
     t._minf = 1; t.style.textShadow = `0 ${Math.max(2, d * 0.022).toFixed(1)}px 1px ${S.numShadow || 'rgba(0,0,0,.3)'}`;
+    if (state !== 'done' && diff) {   // small ribbon under the disk: HARD / SUPER HARD
+      const tag = diff > 1 ? 'SUPER HARD' : 'HARD', h = Math.round(d * 0.25), w = Math.round(K.textWidth(tag, h * 0.7) + h * 1.1);
+      const b = K.el(n, [(d - w) / 2, d - h * 0.55, w, h], 'ntag ' + (diff > 1 ? 'superhard' : 'hard'));
+      K.text(b, [0, 0, w, h], tag, Math.round(h * 0.7), WHITE);
+    }
     return n;
   }
   // five nodes: reference centres y=282/552/824/1096/1366 inside the band HUD bottom (128) .. CTA top (1520)
@@ -281,7 +286,7 @@
     for (let k = 0; k < 5; k++) {
       const lvl = base + 4 - k, cy = Y(NODE_Y[k]);
       const state = lvl === save.idx ? 'current' : lvl < save.idx ? 'done' : 'future';
-      const n = levelNode(H.nodes, state, lvl + 1, 540, cy);
+      const n = levelNode(H.nodes, state, lvl + 1, 540, cy, diffOf(levelName(lvl)));
       disks.push({ x: 540, y: cy, r: n._R });
       if (state === 'current') K.tap(n, () => startLevel(save.idx));
       else if (state === 'done') { /* finished levels are decoration only: no replay from the map */ }
@@ -653,6 +658,10 @@
     K.skin(G.track, y ? 'progress.track.yarn' : 'progress.track'); K.skin(G.fill, { yarn: 'progress.fill.yarn', rope: 'progress.fill.rope' }[pbarStyle] || 'progress.fill');
     setProgress(G.prog);
   }
+  // difficulty tag hanging under the level pill, and the opening banner (both hidden on Normal levels)
+  G.diffTag = K.place(K.mk('u difftag', game.col), [425, 112, 230, 54], 'top'); G.diffTagT = tx(G.diffTag, [0, 2, 230, 50], '', 32, WHITE);
+  G.diffIntro = K.place(K.mk('u diffintro', game.col), [140, 700, 800, 250], 'top');
+  G.diffIntroT = tx(G.diffIntro, [0, 40, 800, 100], '', 70, WHITE); G.diffIntroS = tx(G.diffIntro, [0, 150, 800, 60], '', 38, WHITE);
   G.prompt = K.put('game.cutPrompt', game.col, { cls: 'prompt' }); G.promptT = tx(G.prompt, [0, 0, 660, 70], '', 38, C.coral);
   G.cutBar = K.put('game.cutBar', game.col, { cls: 'prompt cutbar' });               // Cut mode: right above the booster row
   rowItems(G.cutBar, [20, 4, 740, 76], [{ skin: 'icon.cut', w: 58, h: 58 }, 'Tap a rope to cut'], 42, C.coral);
@@ -808,6 +817,15 @@
     clearTimeout(showPrompt.t); if (ms) showPrompt.t = setTimeout(hidePrompt, ms);
   }
   function hidePrompt() { G.prompt.classList.remove('on'); }
+  // Hard / Super Hard: a banner drops over the board for a moment as the level opens (the HUD tag under LEVEL N stays)
+  function showDiffIntro(d) {
+    const b = G.diffIntro; b.className = 'u diffintro ' + (d > 1 ? 'superhard' : 'hard');
+    K.setText(G.diffIntroT, DIFF[d][0].toUpperCase() + ' LEVEL');
+    K.setText(G.diffIntroS, d > 1 ? 'The toughest knots. Take your time!' : 'More strands, more blockers!');
+    void b.offsetWidth; b.classList.add('on');
+    clearTimeout(showDiffIntro.t); showDiffIntro.t = setTimeout(() => b.classList.remove('on'), 1900);
+    Sfx.play('Sound_ClickButton', { vol: 0.5 });
+  }
   function setHearts(n, lost) {
     G.hearts.forEach((h, i) => {
       const was = h._on !== false, on = i < n; h._on = on;
@@ -970,6 +988,8 @@
     const d = cur.diff;
     K.setText(G.levelT, kind === 'daily' ? 'DAILY' : 'LEVEL ' + (idx + 1));
     G.levelT.style.color = d ? DIFF[d][1] : NAVY;
+    G.diffTag.className = 'u difftag' + (d && kind !== 'daily' ? ' on ' + (d > 1 ? 'superhard' : 'hard') : '');
+    K.setText(G.diffTagT, d ? DIFF[d][0].toUpperCase() : '');
     setHearts(3); setProgress(0); hidePrompt(); hideTip();
     layoutBoard();
     const tutSeen = L.tut && save.tut && save.tut[L.tut.type];   // tutorial completion is remembered
@@ -978,9 +998,9 @@
     Sfx.play('Sound_level');
     if (L.tut && !tutSeen) {
       if (L.tut.type === 1 || L.tut.type === 2) showTip('tut' + L.tut.type);   // stays until the first successful move
-      else if (L.tut.type === 3) showPrompt('Pinch to zoom', NAVY, 2600);
+      else if (L.tut.type === 3) showPrompt('Pinch or double-tap to zoom', NAVY, 2800);
       cur.tutType = L.tut.type;
-    } else if (d) showPrompt(DIFF[d][0] + ' level!', DIFF[d][1], 1600);
+    } else if (d) showDiffIntro(d);
     // blocker introduction (level 11 ice, level 21 lock): the tip stays until the first ice melts / the first lock opens
     cur.blkTip = L.blkIntro && !(save.tut && save.tut['blk_' + L.blkIntro]) ? L.blkIntro : null;
     if (L.blkIntro && !(save.tut && save.tut['blkpop_' + L.blkIntro])) {   // first time: the New blocker popup, then the tip
@@ -1144,7 +1164,7 @@
   Board.init(document.getElementById('board'));
   Sfx.preload(['Sound_ClickTrue', 'Sound_Hit', 'Sound_ClickFalse', 'Sound_roll', 'Sound_Splash01', 'Sound_Splash02', 'Sound_Splash03', 'Sound_Splash04', 'Sound_ClickButton', 'Sound_GetCoin']);
   setInterval(() => { if (home.classList.contains('on') && !modalOpen()) updLifePill(); }, 1000);
-  H.boxes = {}; for (const k of ['node.future', 'node.current', 'node.done']) H.boxes[k] = await K.artBox(k);
+  H.boxes = {}; for (const k of ['node.future', 'node.current', 'node.done', 'node.hard', 'node.superhard']) H.boxes[k] = await K.artBox(k);
   S.packBoxes = {}; for (const p of PACKS) S.packBoxes[p.n] = await K.artBox('pack.' + p.n);
   adfRegister(await fetch('assets/art/AdFree/Layout.json').then(r => r.json()));
   K.layoutScreens(); layoutBoard(); refreshHome(); show(home);

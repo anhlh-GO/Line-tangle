@@ -117,6 +117,11 @@ window.UIMAP = {
                           gloss: 0.3, numShadow: 'rgba(8,45,120,.45)', fallback: { bg: 'radial-gradient(circle at 35% 30%,#7FD3FF,#0D46A6)', radius: '50%' } },
     'node.future':      { fit: 'disk', upper: '#E4E8EC', mid: '#B4BCC4', shade: '#98A1AA', base: '#5F6B78', rim: 0.046, domeShade: 'rgba(0,0,0,.10)',
                           gloss: 0.16, numShadow: 'rgba(40,50,62,.5)', fallback: { bg: 'radial-gradient(circle at 35% 30%,#E4E8EC,#5F6B78)', radius: '50%' } },
+    // Hard / Super Hard levels on the map (current + upcoming; finished levels stay blue): red and purple enamel
+    'node.hard':        { fit: 'disk', upper: '#FF8A78', mid: '#E9443A', shade: '#CC2F28', base: '#9C1D18', rim: 0.05, rimTop: '#FFFFF9', rimBot: '#F1E3CC',
+                          gloss: 0.36, glint: 0.8, numShadow: 'rgba(110,15,10,.5)', fallback: { bg: 'radial-gradient(circle at 35% 30%,#FF8A78,#9C1D18)', radius: '50%' } },
+    'node.superhard':   { fit: 'disk', upper: '#C99BFF', mid: '#9146E8', shade: '#7A30D4', base: '#4E1A9A', rim: 0.05, rimTop: '#FFFFF9', rimBot: '#F1E3CC',
+                          gloss: 0.36, glint: 0.8, numShadow: 'rgba(50,10,110,.5)', fallback: { bg: 'radial-gradient(circle at 35% 30%,#C99BFF,#4E1A9A)', radius: '50%' } },
     // icons
     'icon.coin':        { sprite: 'Shared/Top_Coin_Icon', fit: 'contain', fallback: { bg: '#FFC21A', radius: '50%' } },
     'icon.heart':       { sprite: 'Gameplay/Top_Heart_Full', fit: 'contain', fallback: { text: '♥', color: '#E3262B' } },
