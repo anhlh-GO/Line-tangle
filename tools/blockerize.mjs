@@ -2,12 +2,14 @@
 // usage: node tools/blockerize.mjs            -> writes data/levels/v2/*.json, updates data/config.json (order, diff) and
 //                                                data/level_stats.json; prints a summary. Original level files are untouched.
 //
-// Rules (level numbers are 1-based):
-//  - levels 1-10 stay as they are
-//  - difficulty from level 11: last digit 3 or 8 = Hard (medium), 5 = Super Hard, 0 = Nightmare, others = Normal;
-//    the pool of levels 11-400 is re-ordered so each slot gets a level whose measured difficulty fits its tier, rising slowly
-//  - Ice from level 11: 11-13 introduce it (ice only), later levels may have ice
-//  - Lock & Key from level 21: 21-23 introduce it (lock only), later levels may have ice, locks or both
+// Rules (level numbers are 1-based; v3, Henry feedback: blockers earlier and denser, Hard 1/5 + Super Hard 1/10):
+//  - levels 1-7 stay as they are (tap / hint / pinch tutorials, Hint unlock at 4, Cut unlock at 7)
+//  - difficulty: level 10 and every level ending in 4 or 7 = Hard, every level ending in 0 from 20 = Super Hard, others
+//    Normal (no Nightmare any more). The pool of levels 8-400 is re-ordered so each slot gets a level whose measured
+//    difficulty fits its tier (Hard / Super Hard get clearly bigger levels) and blockers scale with the tier
+//  - Ice: level 8 introduces it (PIN level27, blkIntro 'ice'), 9-12 carry ice
+//  - Lock & Key: level 13 introduces it (PIN new21, blkIntro 'lock', the key hand), every level 14-50 has blockers
+//  - PIN = level number -> source level forced into that slot (add the new blocker intro levels here to slot them in)
 //  - every blocker level is checked with a greedy solver that knows the blocker rules (removal never blocks anything,
 //    so greedy is exact): a frozen strand needs `ice` other strands cleared first; a locked strand needs its key strand gone
 import fs from 'fs';
@@ -54,7 +56,8 @@ const rng = s => () => ((s = (s * 16807) % 2147483647) / 2147483647);
 
 const C = rd('data/config.json');
 const base = C.orderV1 || C.order;                 // always rebuild from the original v1 order
-const head = base.slice(0, 10), pool = base.slice(10);
+const HEAD = 7, PIN = { 8: 'level27', 13: 'new21' };
+const head = base.slice(0, HEAD), pool = base.slice(HEAD);
 const info = {};
 for (const n of base) {
   const L = rd(`data/levels/${n}.json`), T = prep(L), s = solve(T);
@@ -62,26 +65,30 @@ for (const n of base) {
   info[n] = { L, T, tapes: T.length, rounds: s.rounds, free0, ok: s.ok,
     score: s.rounds * 1.0 + T.length * 0.06 + (1 - free0 / T.length) * 1.5 };
 }
-// slots 11..400: tier by last digit, target rises with the level number
-const tierOf = n => { const d = n % 10; return d === 3 || d === 8 ? 1 : d === 5 ? 2 : d === 0 ? 3 : 0; };
-const BONUS = [0, 0.55, 0.95, 1.35];
-const slots = pool.map((_, i) => { const n = i + 11; return { n, tier: tierOf(n), target: (n / 400) * 1.2 + BONUS[tierOf(n)] }; });
-const byScore = pool.slice().sort((a, b) => info[a].score - info[b].score);
-const byTarget = slots.slice().sort((a, b) => a.target - b.target || a.n - b.n);
+// slots 8..400: tier by last digit, target rises with the level number
+const tierOf = n => { if (n < 10 || PIN[n]) return 0; if (n === 10) return 1; const d = n % 10; return d === 4 || d === 7 ? 1 : d === 0 ? 2 : 0; };
+const BONUS = [0, 1.1, 2.0];
+const slots = pool.map((_, i) => { const n = i + HEAD + 1; return { n, tier: tierOf(n), target: (n / 400) * 1.2 + BONUS[tierOf(n)] }; });
+const pinned = new Set(Object.values(PIN));
+for (const s of slots) if (PIN[s.n]) s.name = PIN[s.n];
+const byScore = pool.filter(n => !pinned.has(n)).sort((a, b) => info[a].score - info[b].score);
+const byTarget = slots.filter(s => !PIN[s.n]).sort((a, b) => a.target - b.target || a.n - b.n);
 byTarget.forEach((s, i) => { s.name = byScore[i]; });
 
 // blocker plan for a level number
 function plan(n, tier, R) {
-  if (n < 11) return { ice: 0, locks: 0 };
-  if (n <= 13) return { ice: n === 13 ? 2 : 1, locks: 0, intro: n === 11 ? 'ice' : null };
-  if (n <= 20) return { ice: R() < 0.65 || tier >= 2 ? 1 + (tier >= 2 ? 1 : 0) + (R() < 0.25 ? 1 : 0) : 0, locks: 0 };
-  if (n <= 23) return { ice: 0, locks: n === 23 ? 2 : 1, intro: n === 21 ? 'lock' : null };
-  const p = R(), heavy = tier >= 2;
-  if (p < (heavy ? 0.1 : 0.25)) return { ice: 0, locks: 0 };                       // a breather now and then
-  const both = heavy ? p > 0.45 : p > 0.75, iceOnly = !both && R() < 0.55;
-  const ice = both || iceOnly ? 1 + (heavy ? 1 : 0) + (R() < 0.3 ? 1 : 0) : 0;
-  const locks = both || !iceOnly ? 1 + (heavy && R() < 0.5 ? 1 : 0) : 0;
-  return { ice, locks };
+  if (n < 8) return { ice: 0, locks: 0 };
+  if (n === 8) return { ice: 1, locks: 0, intro: 'ice' };
+  if (n <= 12) return { ice: tier ? 2 + (R() < 0.5 ? 1 : 0) : 1 + (R() < 0.4 ? 1 : 0), locks: 0 };
+  if (n === 13) return { ice: 0, locks: 1, intro: 'lock' };
+  if (n <= 16) return { ice: tier ? 2 : (R() < 0.5 ? 1 : 0), locks: 1 + (tier ? 1 : 0) };
+  if (tier === 2) return { ice: 3 + (R() < 0.5 ? 1 : 0), locks: 2 };                 // Super Hard: both, heavy
+  if (tier === 1) return { ice: 2 + (R() < 0.4 ? 1 : 0), locks: 1 + (R() < 0.5 ? 1 : 0) };   // Hard: both
+  const p = R();
+  if (n > 50 && p < 0.2) return { ice: 0, locks: 0 };                                 // a breather now and then (none before 50)
+  if (p < 0.55) return { ice: 1 + (R() < 0.45 ? 1 : 0), locks: 0 };
+  if (p < 0.8) return { ice: 0, locks: 1 };
+  return { ice: 1, locks: 1 };
 }
 // place blockers on a level; returns { ice: {id: 3}, key: {keyId: lockId} } or null
 function place(T, want, R) {
@@ -117,7 +124,7 @@ function place(T, want, R) {
 fs.mkdirSync(new URL('data/levels/v2/', ROOT), { recursive: true });
 const order = head.slice(), diff = { ...C.diff }, rows = [], log = [];
 const statsRow = (name, n, I, d, nIce, nLock) => [name, I.tapes, I.rounds, I.free0, d, nIce, nLock];
-head.forEach((n, i) => rows.push(statsRow(n, i + 1, info[n], C.diff[n] || 0, 0, 0)));
+head.forEach((n, i) => { rows.push(statsRow(n, i + 1, info[n], 0, 0, 0)); diff[n] = 0; });
 const taken = new Set();
 for (const s of slots.sort((a, b) => a.n - b.n)) {
   const R = rng(s.n * 7919 + 13);
@@ -126,7 +133,7 @@ for (const s of slots.sort((a, b) => a.n - b.n)) {
   const tryName = nm => { const T = info[nm].T; return (want.ice || want.locks) ? place(T, want, rng(s.n * 31 + nm.length)) : { ice: {}, key: {} }; };
   res = tryName(name);
   if (!res) {
-    const later = slots.filter(x => x.n > s.n && !taken.has(x.name)).sort((a, b) => Math.abs(info[a.name].score - info[name].score) - Math.abs(info[b.name].score - info[name].score));
+    const later = slots.filter(x => x.n > s.n && !taken.has(x.name) && !PIN[x.n] && !PIN[s.n]).sort((a, b) => Math.abs(info[a.name].score - info[name].score) - Math.abs(info[b.name].score - info[name].score));
     for (const x of later.slice(0, 40)) { const r = tryName(x.name); if (r) { const t = x.name; x.name = name; name = t; res = r; log.push(`L${s.n}: swapped in ${name}`); break; } }
   }
   if (!res) { log.push(`L${s.n}: no room for ${JSON.stringify(want)} on ${name}, left without blockers`); want = { ice: 0, locks: 0 }; res = { ice: {}, key: {} }; }
@@ -144,9 +151,11 @@ for (const s of slots.sort((a, b) => a.n - b.n)) {
 C.orderV1 = base; C.order = order; C.diff = diff;
 fs.writeFileSync(new URL('data/config.json', ROOT), JSON.stringify(C));
 fs.writeFileSync(new URL('data/level_stats.json', ROOT), JSON.stringify({ note: 'per main-order level: [name, strands, rounds, free at start, diff, ice strands, lock pairs]; built by tools/blockerize.mjs', rows }));
-const T = rows.slice(10);
-const avg = k => [0, 1, 2, 3].map(t => { const r = T.filter(x => x[4] === t); return `${['N', 'H', 'SH', 'NM'][t]} ${r.length} lv, rounds ${(r.reduce((a, x) => a + x[2], 0) / r.length).toFixed(1)}, strands ${(r.reduce((a, x) => a + x[1], 0) / r.length).toFixed(1)}`; });
-console.log(avg().join('\n'));
+const T = rows.slice(HEAD);
+const avg = T => [0, 1, 2].map(t => { const r = T.filter(x => x[4] === t), m = k => (r.reduce((a, x) => a + x[k], 0) / r.length).toFixed(1); return `${['N', 'H', 'SH'][t]} ${r.length} lv, rounds ${m(2)}, strands ${m(1)}, ice ${m(5)}, locks ${m(6)}`; });
+console.log('levels 8-400\n' + avg(T).join('\n'));
+console.log('levels 8-50\n' + avg(rows.slice(HEAD, 50)).join('\n'));
+console.log('blockers in 1-50:', rows.slice(0, 50).filter(x => x[5] || x[6]).length, 'levels');
 console.log('with ice', T.filter(x => x[5]).length, 'with locks', T.filter(x => x[6]).length, 'both', T.filter(x => x[5] && x[6]).length);
-console.log('first 30:', rows.slice(0, 30).map((r, i) => `${i + 1}:${['N', 'H', 'S', 'X'][r[4]]}${r[5] ? 'i' + r[5] : ''}${r[6] ? 'k' + r[6] : ''}`).join(' '));
+console.log('first 50:', rows.slice(0, 50).map((r, i) => `${i + 1}:${['N', 'H', 'S', 'X'][r[4]]}${r[5] ? 'i' + r[5] : ''}${r[6] ? 'k' + r[6] : ''}`).join(' '));
 console.log(log.length ? log.join('\n') : 'no swaps needed');
