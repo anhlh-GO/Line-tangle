@@ -676,6 +676,9 @@
     tut2: 'A ball in the way stops a strand.\nFree the outer strands first!',
     ice: 'Frozen strands can\'t move. Every other strand\nyou clear cracks the ice - 3 cracks and it melts!',
     lock: 'A locked strand opens with its key.\nClear the strand carrying the key first!',
+    arrow: 'Arrow strands go one way only.\nTap the end behind the arrows!',
+    bomb: 'Every move counts the bomb down.\nClear its strand before it hits 0!',
+    chain: 'Chained strands leave together.\nFree a path for both, then tap one!',
     cut: 'Choose any strand to cut,\neven one hidden underneath.',
   };
   G.tipBar = K.place(K.mk('u tipbar', game.col), [80, 330, 920, 150], 'top');
@@ -720,6 +723,10 @@
   const NEWBLK = {
     ice: { title: 'Frozen Strand', img: 'Intro_Ice', desc: 'Clear other strands to crack the ice.\n3 cracks and it melts!' },
     lock: { title: 'Lock & Key', img: 'Intro_Lock', desc: 'Clear the strand with the key\nto open the lock!' },
+    // img: null until the Intro_<Kind>.png art lands (then set it, e.g. 'Intro_Arrow'); meanwhile Board.introPic draws it
+    arrow: { title: 'One-Way Strand', img: null, desc: 'This strand only moves the way\nits arrows point!' },
+    bomb: { title: 'Bomb', img: null, desc: 'Each move counts the bomb down.\nClear its strand before it hits 0!' },
+    chain: { title: 'Chained Strands', img: null, desc: 'Chained strands move together.\nBoth need a clear path!' },
   };
   function openNewBlocker(kind, then) {
     const B = NEWBLK[kind]; if (!B) return then && then();
@@ -737,7 +744,8 @@
       else { lay([40, 60, 260, 260], 'Lock_Shackle'); lay([40, 60, 260, 260], 'Lock_Body', { filter: 'sepia(1) hue-rotate(60deg) saturate(2.2) brightness(.85)' });
              lay([310, 130, 280, 140], 'Key', { filter: 'sepia(1) hue-rotate(60deg) saturate(2.2) brightness(.85)', transform: 'rotate(-18deg)' }); }
     };
-    probe.src = 'assets/art/Blockers/' + B.img + '.png';
+    if (B.img) probe.src = 'assets/art/Blockers/' + B.img + '.png';
+    else { const c = document.createElement('canvas'); c.width = 1200; c.height = 600; Object.assign(c.style, { width: '100%', height: '100%', display: 'block' }); pic.append(c); Board.introPic(kind, c); }
     pic.classList.add('pop');
     const d = tx(card, [30, 340, 648, 110], B.desc, 40, BROWN, 'multi'); d.style.lineHeight = '52px';
     cta(root, 712, 400, 120, ['Got it'], { once: true, onTap: () => {
@@ -1012,7 +1020,13 @@
   };
   Board.ev.onCut = () => { Board.cutMode = false; save.cuts = Math.max(0, save.cuts - 1); persist(); updateBoosters(); }; // stock drops only after a successful cut
   // blockers: a frozen / locked strand was tapped (no heart lost) - say why
-  Board.ev.onBlocked = (t, why) => toast(why === 'ice' ? `Frozen! Clear ${t.ice} more strand${t.ice > 1 ? 's' : ''} to melt it` : 'Locked! Clear the strand with the key first');
+  Board.ev.onBlocked = (t, why, detail) => toast(why === 'ice' ? `Frozen! Clear ${t.ice} more strand${t.ice > 1 ? 's' : ''} to melt it`
+    : why === 'lock' ? 'Locked! Clear the strand with the key first'
+    : why === 'arrow' ? (detail === 'wrong' ? 'One way only! Follow the arrows' : 'The way out is blocked - clear it first')
+    : 'Chained! Both strands need a clear path');
+  // bomb went off: hearts drop like a hit (Board.BOMB = hearts lost / does the count restart - designer to confirm)
+  Board.ev.onBomb = (t, h) => { setHearts(h, true); toast('Boom! The bomb went off'); };
+  Board.ev.onBlkLearn = kind => blkLearned(kind);
   const blkLearned = kind => { if (!cur || cur.blkTip !== kind) return; save.tut = Object.assign({}, save.tut, { ['blk_' + kind]: true }); persist(); cur.blkTip = null; hideTip(kind); };
   Board.ev.onIceGone = () => blkLearned('ice');
   Board.ev.onUnlock = () => blkLearned('lock');

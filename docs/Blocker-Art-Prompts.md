@@ -152,3 +152,120 @@ Canvas 1536x1024, TRANSPARENT background (PNG with alpha). Keep everything insid
 ```
 
 Mẹo: muốn hai ảnh cùng một kiểu thì gen ảnh băng trước, rồi gửi kèm nó khi gen ảnh khóa ("same style and lighting as the attached image"). Gửi ảnh về đây, tôi cắt về 1200 × 600 và đặt vào đúng chỗ.
+
+---
+
+# Blocker mới: Mũi tên một chiều, Bom đếm lượt, Dây xích đôi
+
+Cùng quy ước như trên: **nền trong suốt (PNG alpha)**, không chữ, ánh sáng góc trên trái, kiểu 3D hoạt hình bóng bẩy. Khi chưa có ảnh, game **vẽ tạm bằng code** (và popup intro vẽ tạm bằng `Board.introPic`), nên không có ảnh nào bị thiếu khi chạy. Có ảnh thì: đưa về đúng size (`tools/fit_asset.py`), đặt vào `assets/art/Blockers/`, thêm tên file vào danh sách tải trong `loadBlockerArt` (`js/board.js`), và với ảnh Intro thì đặt `img: 'Intro_X'` trong `NEWBLK` (`js/main.js`).
+
+| File | Khổ ChatGPT | File cuối | Ghi chú |
+|---|---|---|---|
+| `Arrow_Badge.png` | 1024 × 1024 | 512 × 512, huy hiệu tròn 400 giữa ảnh | Mũi tên **chỉ sang phải**, game xoay theo dây. Không nhuộm |
+| `Arrow_Chevron.png` | 1024 × 1024 | 128 × 128 | Dấu ">" trắng nhỏ, chỉ sang phải, rải dọc thân dây |
+| `Bomb.png` | 1024 × 1024 | 512 × 512, thân bom tròn 400 giữa ảnh, hơi lệch xuống | **Không vẽ số** – game in số lượt lên thân bom |
+| `Chain_Link.png` | 1536 × 1024 | 512 × 256 | Một mắt xích nằm ngang, nhìn chính diện (thấy lỗ) |
+| `Intro_Arrow.png` / `Intro_Bomb.png` / `Intro_Chain.png` | 1536 × 1024 | 1200 × 600 (khung 2:1) | Ảnh popup "blocker mới", nền trong suốt |
+
+## 9. Huy hiệu mũi tên
+```
+Game sprite: a round badge with a bold arrow, for a casual mobile puzzle game about untangling coloured ropes.
+Canvas 1024x1024, TRANSPARENT background (PNG with alpha). The badge is a circle 800 px across, exactly centred.
+- cream-white face (#FFF8EC) with a thick dark navy rim (#24345C), soft 3D cartoon style, glossy highlight at the upper left
+- in the middle a chunky rounded arrow POINTING STRAIGHT RIGHT, bright sky blue (#2F9BFF) with a darker blue outline,
+  arrow fills about 65% of the badge width
+- nothing outside the badge, no shadow on the ground, no text
+```
+
+## 10. Dấu chevron trên thân dây
+```
+Game sprite: one small rounded chevron ">" mark, POINTING STRAIGHT RIGHT.
+Canvas 1024x1024, TRANSPARENT background. The chevron is centred, about 560 px tall, stroke about 150 px thick with fully
+rounded ends and corner, pure white with a thin soft dark-brown outline (#3C281E at 45% opacity) so it reads on any rope colour.
+- flat, no gradient, no shadow outside, no text, nothing else on the canvas
+```
+
+## 11. Quả bom (game in số lên thân)
+```
+Game sprite: a cute round cartoon BOMB for a casual mobile puzzle game, front view.
+Canvas 1024x1024, TRANSPARENT background. The round bomb body is 800 px across, centred horizontally, its centre about
+60 px BELOW the middle of the canvas, so the fuse fits above it.
+- glossy dark slate-blue body (#33364A to #1D1F2C), big soft white highlight at the upper left, a short grey metal cap on the
+  upper right with a curly brown fuse and a small bright yellow-orange spark at its tip
+- the CENTRE OF THE BODY MUST STAY PLAIN AND DARK (the game prints a big white number there) - no face, no skull, no text
+- soft 3D cartoon style, nothing else on the canvas, no shadow on the ground
+```
+
+## 12. Mắt xích
+```
+Game sprite: ONE single chain link lying horizontally, seen face-on so the oval hole in the middle is visible.
+Canvas 1536x1024, TRANSPARENT background. The link is an elongated rounded oval about 1300 px long and 620 px tall, centred,
+metal thickness about 150 px.
+- polished steel grey (#B4BCC8) with a darker grey edge (#434A58), bright white highlight along the top, soft 3D cartoon style
+- the hole in the middle is fully transparent
+- only one link, nothing else, no shadow outside, no text
+```
+
+## 13. Ảnh popup – Intro_Arrow
+```
+Game illustration for a "new obstacle" popup in a cozy casual mobile puzzle game about untangling coloured ropes.
+Canvas 1536x1024, TRANSPARENT background (PNG with alpha). Keep everything inside the central band: the art must fit a
+1400 x 700 area centred on the canvas, with empty transparent margin all around.
+- one thick glossy sky-blue rope (#2F9BFF) lying horizontally with a gentle S-curve, a round shiny ball at each end
+- small white chevron marks ">" along the rope, all pointing to the RIGHT, and in the middle of the rope a round cream badge
+  with a dark navy rim holding a bold blue arrow pointing RIGHT
+- a soft motion swoosh behind the right-hand ball, as if the rope can only slide that way; light from the upper left
+- soft 3D cartoon style, no background, no shadow on the ground, no text, no frame
+```
+
+## 14. Ảnh popup – Intro_Bomb
+```
+Game illustration for a "new obstacle" popup in a cozy casual mobile puzzle game about untangling coloured ropes.
+Canvas 1536x1024, TRANSPARENT background (PNG with alpha). Keep everything inside the central band: the art must fit a
+1400 x 700 area centred on the canvas, with empty transparent margin all around.
+- one thick glossy orange rope (#E88C08) lying horizontally with a gentle curve, a round shiny ball at each end
+- sitting on the middle of the rope: a cute round cartoon bomb, glossy dark slate body, curly fuse with a bright spark,
+  a big white number "3" printed on the bomb body
+- 3-4 small orange sparks and a faint red glow around the bomb, light from the upper left
+- soft 3D cartoon style, no background, no shadow on the ground, no other text, no frame
+```
+
+## 15. Ảnh popup – Intro_Chain
+```
+Game illustration for a "new obstacle" popup in a cozy casual mobile puzzle game about untangling coloured ropes.
+Canvas 1536x1024, TRANSPARENT background (PNG with alpha). Keep everything inside the central band: the art must fit a
+1400 x 700 area centred on the canvas, with empty transparent margin all around.
+- two thick glossy ropes lying horizontally one above the other: a grass-green one (#1BAC00) on top and a purple one
+  (#6800C7) below, gentle curves, a round shiny ball at each end of each rope
+- a short steel chain of 4-5 grey links hangs between the middles of the two ropes, joining them
+- a few small sparkles; light from the upper left
+- soft 3D cartoon style, no background, no shadow on the ground, no text, no frame
+```
+
+## Luật và dữ liệu level (đã làm trong code)
+
+**Mũi tên một chiều** – thêm `"arrow": 1` hoặc `-1` vào dây. `1` = bi ĐẦU chạy về bi CUỐI (giống bấm bi đầu), `-1` ngược lại.
+- Trên dây có dấu ">" trắng dọc thân và huy hiệu mũi tên ở giữa, cùng chỉ hướng dây rút ra.
+- Bấm bi sai đầu → dây lắc, báo "One way only! Follow the arrows", **không mất tim**.
+- Bấm đúng đầu nhưng đường đang bị chặn → dây lắc, báo "The way out is blocked…", **không mất tim**.
+- Hint chỉ gợi ý dây mũi tên theo đúng hướng mũi tên. Cut gỡ được bình thường.
+
+**Bom đếm lượt** – thêm `"bomb": N` vào dây.
+- Mỗi lượt bấm **rút dây thật** (bất kỳ dây nào) thì mọi quả bom còn trên bàn giảm 1. Bấm bị lắc (băng, khóa, mũi tên, xích) và Cut **không** tính lượt.
+- Còn ≤ 2 thì bom đỏ lên và nhấp nháy. Về 0 mà dây chưa rút → nổ: **mất 1 tim**, rồi đếm lại từ N.
+- Rút được dây (hoặc Cut dây đó) → gỡ bom, có sao vàng.
+- Nếu đúng lượt về 0 chính dây bom đang chạy ra: rút xong thì gỡ bom; nếu dây đó va và bật lại thì nổ.
+- Hint ưu tiên dây bom gỡ được ngay (số nhỏ nhất trước).
+- **⚠ Thông số cần chốt** (trong `js/board.js`, `BOMB = { damage: 1, reset: true }`): nổ mất mấy tim (mặc định 1); sau khi nổ đếm lại từ N (`reset: true`, mặc định) hay bom mất luôn (`false`); Cut có nên tính 1 lượt không (hiện không tính).
+
+**Dây xích đôi** – thêm `"chain": "<id dây kia>"` vào MỘT trong hai dây.
+- Xích vẽ giữa 2 điểm gần nhau nhất ở nửa giữa của 2 dây.
+- Bấm 1 dây → cả 2 cùng rút (dây kia đi theo mũi tên của nó nếu có, không thì đầu nào trống). Chỉ rút khi **đường của cả 2 đều trống**; không thì cả 2 lắc, báo "Chained! Both strands need a clear path", **không mất tim**. Rút được thì xích đứt, mắt xích rơi xuống.
+- Hint không chỉ vào cặp xích khi một dây còn kẹt; khi gợi ý cặp xích thì cả 2 dây cùng sáng.
+- Cut 1 dây → xích đứt, dây còn lại thành dây thường.
+
+**Level giới thiệu** (`tools/newblockers.mjs`, có solver hiểu luật mới; `node tools/newblockers.mjs --check` để kiểm lại):
+- `v2/blk_arrow` (từ level67, 10 dây, 4 dây mũi tên), `v2/blk_bomb` (từ level61, 9 dây, bom 5 lượt – cần ít nhất 3 lượt mới rút được dây bom), `v2/blk_chain` (từ level16, 12 dây, 1 cặp xích: 1 dây trống sẵn, dây kia phải gỡ 1–2 dây trước).
+- Đang để **cuối bộ level (401–403)** thành 1 khối; dời lên vị trí mong muốn trong `data/config.json` → `order` (đề xuất: sau khối khóa – chìa, ví dụ L31 mũi tên, L41 bom, L51 xích).
+
+**Thử nhanh:** thanh dev (`?dev=1`) → mục "Blocker": "+ Mũi tên (2 dây)", "+ Bom 5 lượt", "+ Xích đôi" (luôn gắn lên dây gỡ được ngay nên không kẹt), và "Popup mũi tên / bom / xích".

@@ -90,6 +90,7 @@ const Board = (() => {
         rS: BALL_R * (d.ev || 1), rE: BALL_R * (d.eev || 1), speed: d.speed || 5, click: d.click || 0.35,
         enc: d.enc, state: 'idle', dir: 1, d: 0, v: 0, hitT: 0, flash: 0, shake: 0, shakeDir: [0, 0], appear: 0,
         ice: d.ice || 0, iceMax: d.ice || 0, keyId: d.key || null,   // blockers (see BLOCKERS)
+        arrow: d.arrow === -1 ? -1 : d.arrow ? 1 : 0, bomb: d.bomb || 0, bombMax: d.bomb || 0, chainId: d.chain || null,
       }));
     }
     // draw order: farther (larger z) first, then authoring order
@@ -121,7 +122,7 @@ const Board = (() => {
     // 'auto' (default) = the same fixed play scale P for every level: a picture bigger than the board opens zoomed out on the
     // whole picture, then zooms in to P; a picture that already fits at P simply opens at P (no zoom)
     const P = 108 * (window.UI && UI.scale ? UI.scale : 0.4) * camScale;
-    const mode = level && level.blkIntro === 'lock' ? 'fit' : camMode;   // lock intro: whole board, so key and lock are both in view
+    const mode = level && (level.blkIntro === 'lock' || level.blkIntro === 'chain') ? 'fit' : camMode;   // lock / chain intro: whole board, so both strands of the pair are in view
     const tgt = mode === 'orig' ? P : mode === 'auto' ? Math.min(s, P) : s;
     cam.fit = s; cam.ref = mode === 'auto' ? P : s;   // ref: the scale at which strands / balls have their standard size
     cam.base = Math.min(s, tgt);                          // never rest below this (released pinch snaps back)
@@ -170,7 +171,7 @@ const Board = (() => {
   }
   function obstacles(t, includeMoving = true) {
     const out = [];
-    for (const u of tapes) if (u !== t) for (const b of ballsOf(u, includeMoving)) out.push([b[0], b[1], b[2], u]);
+    for (const u of tapes) if (u !== t && !(t.chainGo === u && u.state !== 'idle')) for (const b of ballsOf(u, includeMoving)) out.push([b[0], b[1], b[2], u]);   // a chained pair that left together never hits itself
     return out;
   }
   // first blocking hit when moving t (dir) from d0 to d1 ; returns {d, u} or null
@@ -207,13 +208,29 @@ const Board = (() => {
   function tap(t, dir) {
     if (frozen || hearts <= 0) return;
     if (blocked(t)) return rejectBlocked(t);   // frozen / locked strand: shakes, costs no heart
-    t.state = 'move'; t.dir = dir; t.d = 0; t.v = t.speed; t.t = 0;
+    // one-way arrow: only the arrow's direction, and only when that route is free; otherwise a shake, no heart
+    if (t.arrow && (dir !== t.arrow || !routeClear(t, dir))) return rejectBlocked(t, 'arrow', dir !== t.arrow ? 'wrong' : 'blocked');
+    let u = t.chain, du = 0;
+    if (u) {   // chained pair: both go at once, only when both routes are free; otherwise both shake, no heart
+      if (blocked(u)) return rejectBlocked(u);
+      du = chainDir(u);
+      if (!du || !routeClear(t, dir)) return rejectBlocked(t, 'chain');
+    }
     stats.taps++;
+    launch(t, dir);
+    if (u) {
+      launch(u, du); t.chainGo = u; u.chainGo = t; t.chain = u.chain = null;
+      chainBreak(t, u); t.clear = u.clear = true;
+    }
+    tickBombs();
+    emit('onTap', t);
+  }
+  function launch(t, dir) {
+    t.state = 'move'; t.dir = dir; t.d = 0; t.v = t.speed; t.t = 0;
     if (hint && hint.t === t) hint = null;
     t.tapGlow = 0.3;                                   // brief feedback on the tapped rope (no extra tap needed)
     t.clear = routeClear(t, dir);
     Sfx.play('Sound_ClickTrue'); Sfx.roll(+1); Sfx.vibrate(10);
-    emit('onTap', t);
   }
   function update(dt) {
     time += dt;
@@ -221,7 +238,7 @@ const Board = (() => {
     stepIntro(dt); stepGlide(dt);
     const allCommitted = tapes.every(t => t.state === 'gone' || t.state === 'done' || (t.state === 'move' && t.clear));
     for (const t of tapes) {
-      if (t.flash > 0) t.flash -= dt; if (t.shake > 0) t.shake -= dt; if (t.tapGlow > 0) t.tapGlow -= dt; if (t.iceHit > 0) t.iceHit -= dt; if (t.blkBump > 0) t.blkBump -= dt;
+      if (t.flash > 0) t.flash -= dt; if (t.shake > 0) t.shake -= dt; if (t.tapGlow > 0) t.tapGlow -= dt; if (t.iceHit > 0) t.iceHit -= dt; if (t.blkBump > 0) t.blkBump -= dt; if (t.bombTick > 0) t.bombTick -= dt;
       if (t.state === 'move') {
         t.t += dt;
         if (MATS[material].demo && (t.trail = (t.trail || 0) + dt) > 0.05) {   // fluff shed by the winding end
@@ -245,7 +262,8 @@ const Board = (() => {
       } else if (t.state === 'return') {
         t.d -= t.v * dt; t.v = Math.min(18, t.v + dt * 12);
         if (t.d <= 0) {
-          t.d = 0; t.state = 'idle'; Sfx.roll(-1);
+          t.d = 0; t.state = 'idle'; Sfx.roll(-1); t.chainGo = null;
+          if (t.bombMax && t.bomb <= 0) boom(t);   // a bomb strand that bounced back after its count ran out goes off now
           if (hearts <= 0 && !tapes.some(u => u.state === 'move' || u.state === 'hit' || u.state === 'return')) { frozen = true; emit('onHeartsOut'); }
         }
       } else if (t.state === 'done') {
@@ -258,6 +276,8 @@ const Board = (() => {
       busyEnd = true; frozen = true;
       setTimeout(() => emit('onWin', summary()), 450);
     }
+    // hearts can also run out without a bounce (a bomb going off while the tapped strand leaves cleanly)
+    if (!busyEnd && !frozen && hearts <= 0 && !tapes.some(u => u.state === 'move' || u.state === 'hit' || u.state === 'return')) { frozen = true; emit('onHeartsOut'); }
   }
   function onHit(t, hit) {
     const p = movingPos(t);
@@ -446,6 +466,8 @@ const Board = (() => {
         if (si) { g.drawImage(si, -rr * 1.5, -rr * 1.5, rr * 3, rr * 3); g.restore(); continue; }   // 208 px sprite, shard fills ~2/3 of it
         g.beginPath(); for (let i = 0; i < q.sides; i++) { const an = i / q.sides * 6.283, k2 = i % 2 ? 0.55 : 1; g.lineTo(Math.cos(an) * rr * k2, Math.sin(an) * rr); }
         g.closePath(); g.fillStyle = 'rgba(205,238,255,0.85)'; g.fill(); g.lineWidth = Math.max(1, 0.012 * S); g.strokeStyle = 'rgba(255,255,255,0.95)'; g.stroke();
+      } else if (q.kind === 'link') {   // a snapped chain link: spins and falls
+        g.globalAlpha = Math.min(1, a * 1.6); paintLink(g, X, Y, q.r * 2 * S, (q.rot || 0) + (q.vr || 0) * T, true);
       } else if (q.kind === 'star') {
         g.globalAlpha = a; g.translate(X, Y); g.rotate((q.rot || 0) + (q.vr || 0) * T);
         g.beginPath(); for (let i = 0; i < 10; i++) { const rr = (i % 2 ? q.r * 0.45 : q.r) * S, an = (i * Math.PI) / 5; g.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
@@ -464,7 +486,15 @@ const Board = (() => {
   //  Lock (tape.key = '<id of the locked tape>' on the KEY strand): a key sits on the middle of the key strand and a padlock
   //       of the same colour (the key strand's colour) on the middle of the locked strand. Clearing the key strand flies the
   //       key into the lock, the lock opens and the strand is free. Art: Blockers/Lock_Body (tinted), Lock_Shackle, Key (tinted).
-  //  A blocked strand that is tapped shakes (no heart lost) and the board emits onBlocked(t, 'ice' | 'lock').
+  //  Arrow (tape.arrow = 1 | -1): one-way strand, leaves only in that direction (1 = the start ball rolls to the end, as a
+  //       tap on the start ball does). Tapping the other end, or the arrow's end while its route is blocked, shakes it.
+  //  Bomb (tape.bomb = N): every launched move (any strand; shakes and Cut do not count) counts it down by 1. At 0 while the
+  //       strand is still on the board it goes off: BOMB.damage hearts, then the count starts over (BOMB.reset). Clearing
+  //       the strand (or Cutting it) defuses it. A bomb strand that is moving when it hits 0 goes off if it bounces back.
+  //  Chain (tape.chain = '<id of the partner>' on either strand): the pair leaves together - tapping either one launches
+  //       both, but only when both routes are free (the partner takes its arrow way or whichever end is free); otherwise
+  //       both shake. Cutting one snaps the chain and the other strand goes on alone.
+  //  A blocked strand that is tapped shakes (no heart lost) and the board emits onBlocked(t, 'ice' | 'lock' | 'arrow' | 'chain').
   // =====================================================================================================================
   const BLK = { img: {} };
   (function loadBlockerArt() {
@@ -478,15 +508,70 @@ const Board = (() => {
   function linkBlockers() {
     for (const t of tapes) { t.locked = false; t.keyFor = null; t.lockKey = null; }
     for (const k of tapes) if (k.keyId) { const u = tapes.find(x => x.id === k.keyId && x !== k); if (u) { k.keyFor = u; u.locked = true; u.lockKey = k; } }
+    for (const t of tapes) { t.chain = null; t.chainGo = null; t.chainLink = null; }
+    for (const a of tapes) if (a.chainId && !a.chain) { const b = tapes.find(x => x.id === a.chainId && x !== a && !x.chain); if (b) linkChain(a, b); }
   }
-  function rejectBlocked(t) {
-    t.shake = 0.3; t.shakeDir = [1, 0]; t.blkBump = 0.4;
+  function linkChain(a, b) { a.chain = b; b.chain = a; const c = chainAnchors(a, b); a.chainLink = { sa: c.sa, sb: c.sb, other: b }; b.chainLink = null; }
+  function rejectBlocked(t, why = t.locked ? 'lock' : 'ice', detail) {
+    for (const u of why === 'chain' ? [t, t.chain] : [t]) if (u) { u.shake = 0.3; u.shakeDir = [1, 0]; u.blkBump = 0.4; }
     Sfx.play('Sound_ClickFalse', { vol: 0.7 }); Sfx.vibrate(30);
-    emit('onBlocked', t, t.locked ? 'lock' : 'ice');
+    emit('onBlocked', t, why, detail);
+  }
+  // ---- one-way arrow / count-down bomb / chained pair ----
+  // a partner of a chained pair leaves by its arrow, or by whichever end is free (start end first); 0 = it cannot leave now
+  function chainDir(u) { if (u.state !== 'idle' || blocked(u)) return 0; for (const d of u.arrow ? [u.arrow] : [1, -1]) if (routeClear(u, d)) return d; return 0; }
+  // the move rules a hint / tutorial cue must respect: a cued move never shakes, never hits
+  function canGo(t, dir) {
+    if (t.state !== 'idle' || blocked(t) || (t.arrow && t.arrow !== dir) || !routeClear(t, dir)) return false;
+    return !t.chain || !!chainDir(t.chain);
+  }
+  // bomb tuning - the designer still has to sign these off (see docs/Blocker-Art-Prompts.md)
+  const BOMB = { damage: 1, reset: true };   // hearts lost when a bomb goes off; reset = the count starts over (false = the bomb is spent)
+  function tickBombs() {   // every launched move (not a shake, not a Cut) counts one down on every bomb still on the board
+    for (const u of tapes) if (u.bombMax && u.state !== 'gone' && u.state !== 'done') {
+      u.bomb--; u.bombTick = 0.35;
+      if (u.bomb <= 0 && u.state === 'idle') boom(u);   // a bomb strand that is on its way out is checked when it bounces back
+    }
+  }
+  function boom(u) {
+    hearts = Math.max(0, hearts - BOMB.damage); stats.hits++;
+    if (BOMB.reset) u.bomb = u.bombMax; else u.bombMax = u.bomb = 0;
+    const a = at(u, bombS(u)), R = Math.random, parts = [];
+    for (let i = 0; i < 12; i++) { const an = R() * 6.283, v = 2 + R() * 2.5; parts.push({ kind: 'smoke', vx: Math.cos(an) * v, vy: Math.sin(an) * v * 0.7, rise: 0.5, life: 0.7 + R() * 0.4, r: 0.12 + R() * 0.1, grow: 1.6, c: mix([90, 84, 96], [255, 170, 60], R() * 0.5), drag: 0.88, delay: R() * 0.08 }); }
+    for (let i = 0; i < 8; i++) { const an = i / 8 * 6.283; parts.push({ kind: 'star', vx: Math.cos(an) * 3.2, vy: Math.sin(an) * 3.2, life: 0.5, r: 0.07, c: [255, 196, 60], drag: 0.86, rot: an, vr: 8 }); }
+    demoFx(a[0], a[1], parts, 1.2);
+    fx.push({ k: 'boom', x: a[0], y: a[1], t: 0, dur: 0.5 });
+    u.flash = 0.35; u.shake = 0.35; u.shakeDir = [1, 0.4];
+    Sfx.play('Sound_Hit'); Sfx.play('Sound_ClickFalse', { vol: 0.6 }); Sfx.vibrate(90);
+    emit('onBomb', u, hearts);
+  }
+  const bombS = t => t.L / 2;   // bomb, arrow badge: middle of the strand
+  // chain anchors: the closest points of the two strands inside their middle half, so the chain is short and clearly
+  // joins those two; strands that touch get the nearest points at least ~0.5 apart (room for a few links)
+  function chainAnchors(a, b) {
+    let best = null;
+    for (let i = 0; i <= 28; i++) for (let j = 0; j <= 28; j++) {
+      const sa = a.L * (0.25 + 0.5 * i / 28), sb = b.L * (0.25 + 0.5 * j / 28), p = at(a, sa), q = at(b, sb), dd = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      const score = dd < 0.5 ? 10 + (0.5 - dd) : dd;
+      if (!best || score < best.score) best = { score, sa, sb };
+    }
+    return best;
+  }
+  function chainBreak(a, b) {   // the pair leaves together: the links snap and fall away
+    const o = a.chainLink ? a : b, L = o.chainLink; if (!L) return;
+    const p = at(o, L.sa), q = at(L.other, L.sb), n = Math.max(3, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.16)), R = Math.random, parts = [];
+    for (let i = 0; i <= n; i++) { const k = i / n; parts.push({ kind: 'link', ox: (q[0] - p[0]) * k, oy: (q[1] - p[1]) * k, vx: (R() - 0.5) * 2.4, vy: 0.8 + R() * 1.6, g: 9, drag: 0.97, life: 0.8 + R() * 0.3, r: 0.09, rot: Math.atan2(-(q[1] - p[1]), q[0] - p[0]) + (i % 2 ? 1.571 : 0), vr: (R() - 0.5) * 10 }); }
+    demoFx(p[0], p[1], parts, 1.2);
+    a.chainLink = b.chainLink = null;
+    Sfx.play('Sound_Unlock', { vol: 0.7 });
   }
   // a strand left the board: every other frozen strand cracks one stage; a key strand sends its key to its lock
   function onCleared(t) {
     for (const k of tapes) if (k.keyFor === t) k.keyFor = null;   // a locked strand that was Cut: its key has nothing left to open
+    if (t.chain) { const u = t.chain; chainBreak(t, u); t.chain = u.chain = null; }   // one of a chained pair was Cut: the chain snaps, the other strand is free on its own
+    if (t.bombMax) { const a = at(t, bombS(t)), parts = []; for (let i = 0; i < 7; i++) { const an = i / 7 * 6.283; parts.push({ kind: 'star', vx: Math.cos(an) * 2, vy: Math.sin(an) * 2 + 0.5, life: 0.55, r: 0.07, c: [255, 226, 110], drag: 0.88, rot: an, vr: 6 }); } demoFx(a[0], a[1], parts, 0.6); emit('onBlkLearn', 'bomb'); }   // defused
+    if (t.arrow) emit('onBlkLearn', 'arrow');
+    if (t.chainGo) emit('onBlkLearn', 'chain');
     for (const u of tapes) if (u !== t && u.state === 'idle' && u.ice > 0) {
       u.ice--; u.iceHit = 0.35;
       iceShards(u, u.ice ? 5 : 9);
@@ -619,6 +704,97 @@ const Board = (() => {
     g.fillStyle = 'rgba(255,255,255,0.45)'; g.beginPath(); g.ellipse(-S * 0.33, -S * 0.1, S * 0.07, S * 0.035, -0.6, 0, 7); g.fill();
     g.restore();
   }
+  // ---- arrow / bomb / chain painters: plain canvas code until the art lands (any context c, so the intro popup reuses them).
+  // Art names reserved for later (docs/Blocker-Art-Prompts.md): Arrow_Badge, Arrow_Chevron, Bomb, Chain_Link - when a PNG is
+  // added to assets/art/Blockers, add its name to the loader list above and it replaces the code drawing.
+  function paintArrowBadge(c, X, Y, R, ang, col, bump = 0) {   // round cream badge on the strand, arrow in the strand colour
+    c.save(); c.translate(X, Y); c.rotate(ang + bump);
+    const img = BLK.img.Arrow_Badge;
+    if (img) { c.drawImage(img, -R * 1.25, -R * 1.25, R * 2.5, R * 2.5); c.restore(); return; }   // art points right
+    c.fillStyle = 'rgba(0,0,0,0.18)'; c.beginPath(); c.arc(R * 0.06, R * 0.14, R, 0, 7); c.fill();
+    c.fillStyle = css(shade(col, 0.45)); c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
+    c.fillStyle = '#FFF8EC'; c.beginPath(); c.arc(0, 0, R * 0.84, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(R * 0.58, 0); c.lineTo(R * 0.02, -R * 0.5); c.lineTo(R * 0.02, -R * 0.2); c.lineTo(-R * 0.52, -R * 0.2);
+    c.lineTo(-R * 0.52, R * 0.2); c.lineTo(R * 0.02, R * 0.2); c.lineTo(R * 0.02, R * 0.5); c.closePath();
+    c.lineJoin = 'round'; c.lineWidth = R * 0.14; c.strokeStyle = css(shade(col, 0.35)); c.stroke(); c.fillStyle = css(col); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.6)'; c.beginPath(); c.ellipse(-R * 0.35, -R * 0.5, R * 0.3, R * 0.13, -0.5, 0, 7); c.fill();
+    c.restore();
+  }
+  function paintChevron(c, X, Y, s, ang, a = 0.95) {   // small white chevron on the strand body, pointing the way out
+    c.save(); c.translate(X, Y); c.rotate(ang); c.globalAlpha *= a;
+    const img = BLK.img.Arrow_Chevron;
+    if (img) { c.drawImage(img, -s, -s, 2 * s, 2 * s); c.restore(); return; }
+    c.beginPath(); c.moveTo(-s * 0.45, -s * 0.6); c.lineTo(s * 0.35, 0); c.lineTo(-s * 0.45, s * 0.6);
+    c.lineCap = 'round'; c.lineJoin = 'round'; c.lineWidth = s * 0.5; c.strokeStyle = 'rgba(60,40,30,0.45)'; c.stroke();
+    c.lineWidth = s * 0.3; c.strokeStyle = '#FFFFFF'; c.stroke();
+    c.restore();
+  }
+  function paintBomb(c, X, Y, S, n, tm, urgent = false, tick = 0) {   // S = bomb diameter in px; n = moves left
+    const pulse = urgent ? 1 + 0.08 * Math.sin(tm * 12) : 1, pop = 1 + 0.25 * Math.sin(Math.min(1, tick / 0.35) * Math.PI);
+    c.save(); c.translate(X, Y); c.scale(pulse * pop, pulse * pop);
+    const R = S / 2, img = BLK.img.Bomb;
+    if (urgent) { const gr = c.createRadialGradient(0, 0, R * 0.6, 0, 0, R * 1.6); gr.addColorStop(0, `rgba(255,70,50,${(0.45 + 0.25 * Math.sin(tm * 12)).toFixed(3)})`); gr.addColorStop(1, 'rgba(255,70,50,0)'); c.fillStyle = gr; c.beginPath(); c.arc(0, 0, R * 1.6, 0, 7); c.fill(); }
+    if (img) c.drawImage(img, -R * 1.3, -R * 1.45, R * 2.6, R * 2.6);   // art: bomb body 400 of 512 px, centred 30 px below the middle (room for the fuse)
+    else {
+      c.beginPath(); c.moveTo(R * 0.45, -R * 0.75); c.quadraticCurveTo(R * 0.75, -R * 1.25, R * 1.05, -R * 1.05);   // fuse
+      c.lineCap = 'round'; c.lineWidth = R * 0.16; c.strokeStyle = '#8A6A44'; c.stroke();
+      const sp = 0.7 + 0.3 * Math.sin(tm * 25);   // spark
+      c.fillStyle = 'rgba(255,200,60,0.9)'; c.beginPath(); c.arc(R * 1.07, -R * 1.07, R * 0.24 * sp, 0, 7); c.fill();
+      c.fillStyle = '#FFF6C8'; c.beginPath(); c.arc(R * 1.07, -R * 1.07, R * 0.11 * sp, 0, 7); c.fill();
+      c.save(); c.translate(R * 0.42, -R * 0.66); c.rotate(0.6); c.fillStyle = '#5A5F6E'; c.fillRect(-R * 0.22, -R * 0.14, R * 0.44, R * 0.28); c.restore();   // cap
+      c.fillStyle = 'rgba(0,0,0,0.22)'; c.beginPath(); c.arc(R * 0.06, R * 0.12, R, 0, 7); c.fill();
+      const gr = c.createRadialGradient(-R * 0.35, -R * 0.4, R * 0.1, 0, 0, R);
+      gr.addColorStop(0, '#6F7486'); gr.addColorStop(0.6, '#33364A'); gr.addColorStop(1, '#1D1F2C');
+      c.fillStyle = gr; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.45)'; c.beginPath(); c.ellipse(-R * 0.4, -R * 0.45, R * 0.3, R * 0.16, -0.7, 0, 7); c.fill();
+    }
+    c.font = `900 ${Math.round(R * 1.05)}px "Baloo 2", "Fredoka", system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineJoin = 'round'; c.lineWidth = R * 0.22; c.strokeStyle = urgent ? '#7A0E0E' : '#1D1F2C'; c.strokeText(String(Math.max(0, n)), 0, R * 0.08);
+    c.fillStyle = urgent ? '#FF6A55' : '#FFFFFF'; c.fillText(String(Math.max(0, n)), 0, R * 0.08);
+    c.restore();
+  }
+  function paintLink(c, X, Y, w, ang, face) {   // one chain link, w = link length in px; face = seen flat (ring) or edge-on (bar)
+    c.save(); c.translate(X, Y); c.rotate(ang);
+    const img = BLK.img.Chain_Link;
+    if (img) { c.scale(1, face ? 1 : 0.45); c.drawImage(img, -w * 0.6, -w * 0.3, w * 1.2, w * 0.6); c.restore(); return; }   // art: 512 x 256 link lying flat
+    const h = face ? w * 0.46 : w * 0.18;
+    c.beginPath(); c.ellipse(0, 0, w * 0.55, h, 0, 0, 7);
+    if (face) c.ellipse(0, 0, w * 0.3, h * 0.38, 0, 0, 7, true);
+    c.fillStyle = '#434A58'; c.fill('evenodd');
+    c.beginPath(); c.ellipse(0, -h * 0.12, w * 0.47, h * 0.72, 0, 0, 7); if (face) c.ellipse(0, -h * 0.12, w * 0.34, h * 0.5, 0, 0, 7, true);
+    c.fillStyle = '#B4BCC8'; c.fill('evenodd');
+    c.fillStyle = 'rgba(255,255,255,0.75)'; c.beginPath(); c.ellipse(-w * 0.18, -h * 0.5, w * 0.16, Math.max(1, h * 0.14), 0, 0, 7); c.fill();
+    c.restore();
+  }
+  function paintChain(c, p, q, w, tm, bump = 0) {   // links from p to q (screen px), alternating ring / bar, rings at both anchors
+    const dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1, ang = Math.atan2(dy, dx), n = Math.max(2, Math.round(L / (w * 0.78)));
+    const sag = Math.min(L * 0.08, w * 0.8) * (1 + bump * Math.sin(tm * 40) * 0.6), nx = -dy / L, ny = dx / L;
+    for (let i = 0; i <= n; i++) {
+      const k = i / n, s = Math.sin(Math.PI * k) * sag;
+      paintLink(c, p[0] + dx * k + nx * s * (ny < 0 ? -1 : 1), p[1] + dy * k + ny * s * (ny < 0 ? -1 : 1), w, ang, i % 2 === 0);
+    }
+  }
+  // intro popup picture drawn from the same painters (used until Intro_Arrow / Intro_Bomb / Intro_Chain.png exist)
+  function introPic(kind, cvs) {
+    const c = cvs.getContext('2d'), W2 = cvs.width, H2 = cvs.height; c.clearRect(0, 0, W2, H2);
+    const rope = (y, amp, col, x0 = W2 * 0.1, x1 = W2 * 0.9) => {
+      const pts = []; for (let i = 0; i <= 40; i++) { const k = i / 40; pts.push([x0 + (x1 - x0) * k, y + Math.sin(k * Math.PI * 2) * amp]); }
+      paintPath(c, pts, { LW: H2 * 0.07, color: col, key: 'flat' });
+      for (const p of [pts[0], pts[40]]) glossBall(c, p[0], p[1], H2 * 0.085, { ol: H2 * 0.012, base: col, edge: mix(col, [0, 0, 0], 0.45) });
+      return pts;
+    };
+    if (kind === 'arrow') {
+      const col = PALETTE.blue1.ball, pts = rope(H2 * 0.5, H2 * 0.12, col);
+      for (let i = 4; i < 40; i += 5) if (Math.abs(i - 20) > 3) { const a = pts[i], b = pts[i + 1]; paintChevron(c, a[0], a[1], H2 * 0.04, Math.atan2(b[1] - a[1], b[0] - a[0])); }
+      paintArrowBadge(c, pts[20][0], pts[20][1], H2 * 0.13, Math.atan2(pts[21][1] - pts[19][1], pts[21][0] - pts[19][0]), col);
+    } else if (kind === 'bomb') {
+      const pts = rope(H2 * 0.55, H2 * 0.1, PALETTE.orange1.ball);
+      paintBomb(c, pts[20][0], pts[20][1], H2 * 0.3, 3, 0.3, false);
+    } else if (kind === 'chain') {
+      const a = rope(H2 * 0.28, H2 * 0.07, PALETTE.green1.ball, W2 * 0.12, W2 * 0.88), b = rope(H2 * 0.74, H2 * 0.07, PALETTE.purple1.ball, W2 * 0.12, W2 * 0.88);
+      paintChain(c, a[20], b[20], H2 * 0.085, 0);
+    }
+  }
   const lockPx = t => Math.max(ballPx(t, BALL_R) * 3.2, 0.55 * cam.s, 64 * D());   // never tiny, even on a zoomed-out board   // lock width / key length base: ~0.55 board units, never smaller than 3 balls
   function drawBlockers(d) {
     const M = MATS[material], SW = M.ww ? M.ww * cam.s : 12 * d * M.wf;
@@ -630,6 +806,21 @@ const Board = (() => {
       if (t.locked) { const a = at(t, t.L / 2), w = t.blkBump > 0 ? Math.sin(t.blkBump * 40) * 0.25 * (t.blkBump / 0.4) : 0; drawLock(sx(a[0]), sy(a[1]), S, (lockedBy(t) ? hue(lockedBy(t)) : [150, 150, 150]), 0, w); }
       if (t.keyFor) { const a = at(t, t.L / 2); drawKey(sx(a[0]), sy(a[1]) + bob, S * 1.25, hue(t), -0.35); }
     }
+    for (const t of tapes) if (t.state === 'idle') {
+      const S = lockPx(t), wob = t.blkBump > 0 ? Math.sin(t.blkBump * 40) * 0.3 * (t.blkBump / 0.4) : 0;
+      if (t.arrow) {   // chevrons all along the strand + a badge in the middle, all pointing the one way out
+        const step = Math.max(0.5, 70 * d / cam.s), m = bombS(t), cs = Math.max(5, SW * 0.55);
+        const dirAt = s => { const a = at(t, Math.max(0, s - 0.03)), b = at(t, Math.min(t.L, s + 0.03)); return Math.atan2(sy(b[1]) - sy(a[1]), sx(b[0]) - sx(a[0])) + (t.arrow < 0 ? Math.PI : 0); };
+        for (let s = 0.3; s < t.L - 0.3; s += step) if (Math.abs(s - m) > S * 0.45 / cam.s + 0.05) { const a = at(t, s); paintChevron(g, sx(a[0]), sy(a[1]), cs, dirAt(s)); }
+        const a = at(t, m); paintArrowBadge(g, sx(a[0]), sy(a[1]), S * 0.38, dirAt(m), hue(t), wob);
+      }
+      if (t.bombMax) { const a = at(t, bombS(t)); paintBomb(g, sx(a[0]), sy(a[1]) + (wob ? wob * 10 * d : 0), S * 0.9, t.bomb, time, t.bomb <= 2, t.bombTick || 0); }
+      const L = t.chainLink;
+      if (L && L.other.state === 'idle') {
+        const p = at(t, L.sa), q = at(L.other, L.sb), bump = Math.max(t.blkBump || 0, L.other.blkBump || 0);
+        paintChain(g, [sx(p[0]), sy(p[1])], [sx(q[0]), sy(q[1])], Math.max(24 * d, S * 0.5), time, bump > 0 ? bump / 0.4 : 0);
+      }
+    }
   }
   function drawBlockerFx(f, d) {
     const S = lockPx({});
@@ -637,6 +828,12 @@ const Board = (() => {
       const p = Math.min(1, f.t / f.dur), e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
       const x = f.x0 + (f.x1 - f.x0) * e, y = f.y0 + (f.y1 - f.y0) * e + Math.sin(Math.PI * p) * 0.9;
       drawKey(sx(x), sy(y), S * 1.25, f.col, -0.35 + e * 6.283, 1 + 0.35 * Math.sin(Math.PI * p));
+    } else if (f.k === 'boom') {   // bomb flash: white-hot core, orange ring
+      const p = f.t / f.dur, X = sx(f.x), Y = sy(f.y), R = S * (0.3 + 0.9 * (1 - Math.pow(1 - p, 2)));
+      g.save(); g.globalAlpha = Math.max(0, 1 - p);
+      const gr = g.createRadialGradient(X, Y, 0, X, Y, R); gr.addColorStop(0, 'rgba(255,250,220,1)'); gr.addColorStop(0.4, 'rgba(255,170,50,0.9)'); gr.addColorStop(1, 'rgba(230,60,30,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(X, Y, R, 0, 7); g.fill();
+      g.lineWidth = 6 * d * (1 - p); g.strokeStyle = 'rgba(255,120,40,0.9)'; g.beginPath(); g.arc(X, Y, R * 1.15, 0, 7); g.stroke(); g.restore();
     } else if (f.k === 'unlock') {
       const p = Math.min(1, f.t / f.dur);
       drawLock(sx(f.x), sy(f.y), S, f.col, Math.min(1, p * 2.5), 0, 1 - Math.max(0, (p - 0.45) / 0.55), 1 + 0.25 * Math.sin(Math.min(1, p * 2) * Math.PI));
@@ -658,7 +855,21 @@ const Board = (() => {
     key.keyId = lock.id; key.keyFor = lock; lock.locked = true; lock.lockKey = key;
     return [key.id, lock.id];
   }
-  function clearBlockers() { for (const t of tapes) { t.ice = 0; t.locked = false; t.keyFor = null; t.keyId = null; } }
+  function addArrow(n = 2) {   // one-way arrows on strands that can leave now, pointing the free way (stays solvable)
+    const pick = [];
+    for (const t of tapes) if (pick.length < n && t.state === 'idle' && !blocked(t) && !t.arrow && !t.chain) { const d = routeClear(t, 1) ? 1 : routeClear(t, -1) ? -1 : 0; if (d) { t.arrow = d; t.blkBump = 0.4; pick.push(t.id + (d > 0 ? '+' : '-')); } }
+    return pick;
+  }
+  function addBomb(n = 5) {   // a bomb on a strand that can leave now
+    const t = tapes.find(u => u.state === 'idle' && !blocked(u) && !u.bombMax && !u.chain && !u.arrow && [1, -1].some(d => canGo(u, d)));
+    if (!t) return null; t.bomb = t.bombMax = n; t.bombTick = 0.35; return t.id;
+  }
+  function addChain() {   // chain two strands that can both leave now
+    const free = tapes.filter(u => u.state === 'idle' && !blocked(u) && !u.chain && chainDir(u));
+    if (free.length < 2) return null;
+    const [a, b] = free.sort((x, y) => y.L - x.L); a.chainId = b.id; linkChain(a, b); return [a.id, b.id];
+  }
+  function clearBlockers() { for (const t of tapes) { t.ice = 0; t.locked = false; t.keyFor = null; t.keyId = null; t.arrow = 0; t.bomb = t.bombMax = 0; t.chain = null; t.chainId = null; t.chainLink = null; } }
   function complete(t) {
     t.state = 'done'; t.doneT = 0; Sfx.roll(-1);
     if (tutorial && !tutorial.done && tutorial.type !== 3) { tutorial.done = true; emit('onTutorialDone'); }   // first successful move
@@ -677,9 +888,11 @@ const Board = (() => {
   // hint: a tape+direction whose whole route is clear right now
   function findHint() {
     const cands = [];
-    for (const t of tapes) if (t.state === 'idle' && !blocked(t)) for (const dir of [1, -1]) if (routeClear(t, dir)) cands.push({ t, dir });
+    for (const t of tapes) for (const dir of [1, -1]) if (canGo(t, dir)) cands.push({ t, dir });
     if (!cands.length) return null;
-    cands.sort((a, b) => a.t.L - b.t.L);
+    // a bomb strand that can leave now comes first (lowest count first), then the shortest strand
+    const bk = t => t.bombMax ? t.bomb : 1e9;
+    cands.sort((a, b) => (bk(a.t) - bk(b.t)) || (a.t.L - b.t.L));
     return cands[0];
   }
   function showHint() {
@@ -719,7 +932,7 @@ const Board = (() => {
     if (!tutorial || tutorial.done || opening < 1) return null;
     if (tutorial.type === 3) return null;
     const t = tapes.find(u => u.id === tutorial.tape && u.state === 'idle' && !blocked(u));
-    if (t) { if (routeClear(t, 1)) return { t, dir: 1, tut: true }; if (routeClear(t, -1)) return { t, dir: -1, tut: true }; }
+    if (t) { if (canGo(t, 1)) return { t, dir: 1, tut: true }; if (canGo(t, -1)) return { t, dir: -1, tut: true }; }
     const h = findHint(); return h ? { t: h.t, dir: h.dir, tut: true } : null;
   }
   function refill(n) { hearts = n || maxHearts; frozen = false; }
@@ -1208,12 +1421,13 @@ const Board = (() => {
     // lines in level order; each strand = outline pass + fill pass so crossings stay traceable.
     // While a Hint is showing, the hinted rope (with its halo) is drawn last so no other rope covers it.
     const hinted = ht && ht.t.state === 'idle' ? ht.t : null;
-    const drawOrder = hinted ? tapes.filter(u => u !== hinted).concat([hinted]) : tapes;
+    const hintSet = hinted ? (hinted.chain ? [hinted, hinted.chain] : [hinted]) : [];   // a chained pair leaves together: both glow
+    const drawOrder = hinted ? tapes.filter(u => !hintSet.includes(u)).concat(hintSet) : tapes;
     for (const t of drawOrder) {
       let rg = lineRange(t); if (!rg) continue;
       if (op < 1) rg = [rg[0], rg[0] + (rg[1] - rg[0]) * ease];
       if (cutMode && cutTarget === t) strokeRange(t, rg[0], rg[1], SW + 10 * d, 'rgba(233,86,80,0.95)'); // the line the selector resolves
-      if (hinted === t) {   // Hint / first-move cue: breathing golden bloom + warm white rim on the whole rope and both ends
+      if (hintSet.includes(t)) {   // Hint / first-move cue: breathing golden bloom + warm white rim on the whole rope and both ends
         const k = 0.5 + 0.5 * Math.sin(time * 5), W0 = SW;
         // soft golden bloom (real blur, breathing) around a warm white rim
         pathRange(t, 0, t.L);   // whole rope, both end balls included
@@ -1245,7 +1459,7 @@ const Board = (() => {
       }
       if (t.state === 'idle') {
         const p = startPos(t), q = endPos(t);
-        if (hinted === t) for (const [e, r] of [[p, t.rS], [q, t.rE]]) {   // both end balls get the same breathing golden glow
+        if (hintSet.includes(t)) for (const [e, r] of [[p, t.rS], [q, t.rE]]) {   // both end balls get the same breathing golden glow
           const k = 0.5 + 0.5 * Math.sin(time * 5), big = material === 'flat' ? r / BALL_R : Math.min(1.15, r / BALL_R), R0 = (M.wd ? M.wd * M.rv * cam.s : 14 * d * (M.bs || 1)) * big, X = sx(e[0]), Y = sy(e[1]);
           g.save(); g.shadowColor = `rgba(255,190,40,${(0.75 + 0.25 * k).toFixed(3)})`; g.shadowBlur = (16 + 14 * k) * d * dpr * 2;
           g.fillStyle = 'rgba(255,205,60,0.9)'; g.beginPath(); g.arc(X, Y, R0 + (9 + 3 * k) * d, 0, 7); g.fill();
@@ -1271,7 +1485,7 @@ const Board = (() => {
         const k = f.t / f.dur, r = (20 + 60 * (1 - Math.pow(1 - k, 2))) * d;
         g.strokeStyle = `rgba(233,86,80,${(1 - k) * 0.85})`; g.lineWidth = 6 * d * (1 - k * 0.5);
         g.beginPath(); g.arc(sx(f.x), sy(f.y), r, 0, 7); g.stroke();
-      } else if (f.k === 'keyfly' || f.k === 'unlock') { drawBlockerFx(f, d);
+      } else if (f.k === 'keyfly' || f.k === 'unlock' || f.k === 'boom') { drawBlockerFx(f, d);
       } else if (f.k === 'dfx') { drawDemoFx(f);
       } else if (f.k === 'pop') { drawPop(f, d);
       } else if (f.k === 'splash') {
@@ -1396,7 +1610,9 @@ const Board = (() => {
     _pickTape: (px, py) => { const t = pickTape(px, py); return t && t.id; },
     _screenOf: (x, y) => [sx(x), sy(y)],
     _burst: (id) => { const t = tapes.find(u => u.id === id) || tapes[0]; if (t) burst(t, startPos(t), t.rS); },
-    addIce, addLock, clearBlockers, blockerState: () => tapes.filter(t => t.state !== 'gone').map(t => ({ id: t.id, ice: t.ice, locked: !!t.locked, key: t.keyFor ? t.keyFor.id : null, state: t.state })),
+    addIce, addLock, addArrow, addBomb, addChain, clearBlockers, BOMB, introPic, paintArrowBadge, paintChevron, paintBomb, paintChain,
+    blockerState: () => tapes.filter(t => t.state !== 'gone').map(t => ({ id: t.id, ice: t.ice, locked: !!t.locked, key: t.keyFor ? t.keyFor.id : null, arrow: t.arrow, bomb: t.bombMax ? t.bomb : 0, chain: t.chain ? t.chain.id : null, state: t.state })),
+    _canGo: (id, dir) => { const t = tapes.find(u => u.id === id); return !!(t && canGo(t, dir)); },
     _tap: (id, dir) => { const t = tapes.find(u => u.id === id); if (t && t.state === 'idle') tap(t, dir); },
     _routeClear: routeClear,
     _cut: id => { const t = tapes.find(u => u.id === id); return !!(t && cut(t)); },
